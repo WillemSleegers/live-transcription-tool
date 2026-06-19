@@ -44,44 +44,38 @@ import { summarizeText, type SummarizationMethod } from "@/lib/summarization"
 import type { ViewMode, TranscriptSegment, Speaker } from "@/lib/types"
 import type { JSONContent } from "@tiptap/react"
 
-// Browser detection
-function isChrome() {
-  if (typeof window === 'undefined') return true // SSR
-  const isChromium = (window as never)['chrome']
-  const winNav = window.navigator
-  const vendorName = winNav.vendor
-  const isOpera = winNav.userAgent.indexOf("OPR") > -1
-  const isEdge = winNav.userAgent.indexOf("Edg") > -1
-
-  return (
-    isChromium !== null &&
-    typeof isChromium !== "undefined" &&
-    vendorName === "Google Inc." &&
-    !isOpera &&
-    !isEdge
-  )
+// WebGPU is required for on-device Whisper (transformers.js `device: 'webgpu'`).
+// Gate on the actual capability rather than sniffing for a specific browser.
+function hasWebGPU() {
+  if (typeof navigator === "undefined") return true // SSR — re-checked on mount
+  return "gpu" in navigator
 }
 
-// True when a TipTap document contains no actual text. Used to decide whether
-// the editor view holds content worth locking the mode toggle for.
-function isEditorContentEmpty(content: JSONContent | null): boolean {
-  if (!content) return true
-  let hasText = false
+// Concatenate all text in a TipTap document. Used for the word count and to
+// decide whether the editor view holds content worth locking the toggle for.
+function getEditorText(content: JSONContent | null): string {
+  if (!content) return ""
+  let text = ""
   const walk = (node: JSONContent) => {
-    if (hasText) return
-    if (node.type === "text" && node.text && node.text.trim().length > 0) {
-      hasText = true
-      return
-    }
+    if (node.type === "text" && node.text) text += node.text + " "
     node.content?.forEach(walk)
   }
   walk(content)
-  return !hasText
+  return text.trim()
+}
+
+// Format a millisecond duration as M:SS.
+function formatDuration(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000))
+  const m = Math.floor(totalSec / 60)
+  const s = totalSec % 60
+  return `${m}:${s.toString().padStart(2, "0")}`
 }
 
 export default function Home() {
-  const [isChromeDetected, setIsChromeDetected] = useState(true)
+  const [isWebGPUSupported, setIsWebGPUSupported] = useState(true)
   const [viewMode, setViewMode] = useState<ViewMode>('editor')
+  const [recordingElapsedMs, setRecordingElapsedMs] = useState(0)
 
   // Use localStorage for persistence with 500ms debounce
   const [segments, setSegments] = useLocalStorage<TranscriptSegment[]>('ltt-segments', [])
@@ -131,12 +125,21 @@ export default function Home() {
     stopRecording,
   } = useAudioCapture()
 
-  // Detect browser and auto-load model on mount
+  // Detect WebGPU support and auto-load model on mount
   useEffect(() => {
-    setIsChromeDetected(isChrome())
+    setIsWebGPUSupported(hasWebGPU())
     // Auto-load the Whisper model on page load
     loadModel()
   }, [loadModel])
+
+  // Tick the recording timer once per second while recording
+  useEffect(() => {
+    if (!isRecording) return
+    const start = recordingStartTimeRef.current || Date.now()
+    setRecordingElapsedMs(Date.now() - start)
+    const id = setInterval(() => setRecordingElapsedMs(Date.now() - start), 1000)
+    return () => clearInterval(id)
+  }, [isRecording])
 
   // Update active states when editor changes
   useEffect(() => {
@@ -449,8 +452,13 @@ export default function Home() {
 
   // Mode lock: once the active view holds content, the toggle locks so new
   // transcription can't silently fork into the other (separate) store.
-  const editorHasContent = !isEditorContentEmpty(editorContent)
+  const editorText = getEditorText(editorContent)
+  const editorWordCount = editorText ? editorText.split(/\s+/).length : 0
+  const editorHasContent = editorText.length > 0
   const segmentsHasContent = segments.length > 0
+  const contentCountLabel = viewMode === 'editor'
+    ? `${editorWordCount} ${editorWordCount === 1 ? 'woord' : 'woorden'}`
+    : `${segments.length} ${segments.length === 1 ? 'segment' : 'segmenten'}`
   const editorTabDisabled = viewMode === 'segments' && segmentsHasContent
   const segmentsTabDisabled = viewMode === 'editor' && editorHasContent
   const currentViewHasContent =
@@ -479,10 +487,10 @@ export default function Home() {
               <p className="text-lg font-medium">Model wordt geladen...</p>
               <p className="text-sm text-muted-foreground">{loadingProgress}%</p>
             </div>
-            {!isChromeDetected && (
+            {!isWebGPUSupported && (
               <Alert variant="destructive" className="max-w-md mx-auto">
                 <AlertDescription>
-                  Deze applicatie werkt alleen in Chrome vanwege de gebruikte AI-modellen en WebGPU-ondersteuning.
+                  Deze applicatie vereist een browser met WebGPU-ondersteuning (zoals Chrome of Edge).
                 </AlertDescription>
               </Alert>
             )}
@@ -575,6 +583,11 @@ export default function Home() {
                   Stop Opname
                 </Button>
               )}
+              {isRecording && (
+                <div className="text-center text-sm font-mono tabular-nums text-muted-foreground">
+                  {formatDuration(recordingElapsedMs)}
+                </div>
+              )}
             </div>
 
             {/* Waveform - Always visible */}
@@ -650,7 +663,12 @@ export default function Home() {
           {/* Middle Column - Live Editable Transcription */}
           <main className="flex-1 p-6 overflow-y-auto">
             <div className="max-w-4xl mx-auto space-y-4">
-              <h2 className="text-xl font-semibold">Transcriptie</h2>
+              <div className="flex items-baseline justify-between">
+                <h2 className="text-xl font-semibold">Transcriptie</h2>
+                <span className="text-sm text-muted-foreground tabular-nums">
+                  {contentCountLabel}
+                </span>
+              </div>
 
               {viewMode === 'editor' ? (
                 <TranscriptEditor
