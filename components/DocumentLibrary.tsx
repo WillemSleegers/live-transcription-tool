@@ -27,6 +27,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { ModelStatus } from "@/components/ModelStatus"
 import type { DocumentType, TranscriptDocument } from "@/lib/types"
 import { getEditorWordCount } from "@/lib/utils"
 
@@ -36,6 +37,11 @@ interface DocumentLibraryProps {
   onCreate: (type: DocumentType) => void
   onRename: (id: string, name: string) => void
   onDelete: (id: string) => void
+  isModelLoaded: boolean
+  isModelLoading: boolean
+  loadingProgress: number
+  isWebGPUSupported: boolean
+  onDownloadModel: () => void
 }
 
 function documentSummary(doc: TranscriptDocument): string {
@@ -62,6 +68,11 @@ export function DocumentLibrary({
   onCreate,
   onRename,
   onDelete,
+  isModelLoaded,
+  isModelLoading,
+  loadingProgress,
+  isWebGPUSupported,
+  onDownloadModel,
 }: DocumentLibraryProps) {
   const [renameTarget, setRenameTarget] = useState<TranscriptDocument | null>(null)
   const [renameValue, setRenameValue] = useState("")
@@ -83,11 +94,22 @@ export function DocumentLibrary({
     <div className="min-h-screen bg-background">
       <div className="max-w-3xl mx-auto px-6 py-12 space-y-8">
         {/* Header */}
-        <div className="space-y-1">
-          <h1 className="text-3xl font-bold">LTT</h1>
-          <p className="text-muted-foreground">
-            Live Transcription Tool — kies een document of maak een nieuw aan.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h1 className="text-3xl font-bold">LTT</h1>
+            <p className="text-muted-foreground">
+              Live Transcription Tool — kies een document of maak een nieuw aan.
+            </p>
+          </div>
+          {!isModelLoaded && (
+            <ModelStatus
+              compact
+              isModelLoading={isModelLoading}
+              loadingProgress={loadingProgress}
+              isWebGPUSupported={isWebGPUSupported}
+              onDownload={onDownloadModel}
+            />
+          )}
         </div>
 
         {/* Create */}

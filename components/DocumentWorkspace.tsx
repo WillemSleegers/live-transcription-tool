@@ -38,6 +38,7 @@ import { AudioWaveform } from "@/components/AudioWaveform"
 import { TranscriptEditor, TranscriptEditorHandle } from "@/components/TranscriptEditor"
 import { SegmentList } from "@/components/SegmentList"
 import { SpeakerManagement } from "@/components/SpeakerManagement"
+import { ModelStatus } from "@/components/ModelStatus"
 import { getSpeakerColor } from "@/lib/constants"
 import { exportToTxt, exportToDocx, exportToJson, downloadFile } from "@/lib/export"
 import { summarizeText, type SummarizationMethod } from "@/lib/summarization"
@@ -53,6 +54,10 @@ interface DocumentWorkspaceProps {
   onClose: () => void
   transcribe: (audioData: Float32Array) => Promise<string>
   isModelLoaded: boolean
+  isModelLoading: boolean
+  loadingProgress: number
+  isWebGPUSupported: boolean
+  onDownloadModel: () => void
 }
 
 const DOCX_MIME =
@@ -64,6 +69,10 @@ export function DocumentWorkspace({
   onClose,
   transcribe,
   isModelLoaded,
+  isModelLoading,
+  loadingProgress,
+  isWebGPUSupported,
+  onDownloadModel,
 }: DocumentWorkspaceProps) {
   const isEditor = doc.type === "editor"
   const segments = doc.segments
@@ -419,9 +428,16 @@ export function DocumentWorkspace({
             </Button>
           </div>
 
-          {/* Recording Button */}
+          {/* Recording control — replaced by the model download/progress until ready */}
           <div className="flex flex-col gap-2">
-            {!isRecording ? (
+            {!isModelLoaded ? (
+              <ModelStatus
+                isModelLoading={isModelLoading}
+                loadingProgress={loadingProgress}
+                isWebGPUSupported={isWebGPUSupported}
+                onDownload={onDownloadModel}
+              />
+            ) : !isRecording ? (
               <Button onClick={handleStartRecording} size="lg" className="w-full">
                 <Mic className="mr-2 h-5 w-5" />
                 Start Opname

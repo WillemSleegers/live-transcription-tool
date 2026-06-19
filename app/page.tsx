@@ -1,8 +1,6 @@
 "use client"
 
 import { useEffect, useSyncExternalStore } from "react"
-import { Loader2, Download } from "lucide-react"
-import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useWhisperTranscription } from "@/hooks/useWhisperTranscription"
 import { useDocuments } from "@/hooks/useDocuments"
@@ -51,7 +49,7 @@ export default function Home() {
   } = useDocuments()
 
   // Auto-load the model only if it was already downloaded before (cached).
-  // First-time users get a consent gate instead of a surprise ~1.5GB download.
+  // First-time users start the download themselves and can browse meanwhile.
   useEffect(() => {
     if (modelEverLoaded) {
       loadModel()
@@ -65,9 +63,17 @@ export default function Home() {
     }
   }, [isModelLoaded, setModelEverLoaded])
 
+  const modelStatus = {
+    isModelLoaded,
+    isModelLoading,
+    loadingProgress,
+    isWebGPUSupported,
+    onDownloadModel: loadModel,
+  }
+
   return (
     <>
-      {/* Model errors */}
+      {/* Model errors (non-blocking) */}
       {whisperError && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-full max-w-md px-4">
           <Alert variant="destructive">
@@ -76,47 +82,7 @@ export default function Home() {
         </div>
       )}
 
-      {/* Model Loading / Download Gate Overlay */}
-      {!isModelLoaded && (
-        <div className="fixed inset-0 bg-background/95 backdrop-blur-sm z-40 flex items-center justify-center p-4">
-          <div className="text-center space-y-4 max-w-md">
-            {isModelLoading ? (
-              <>
-                <Loader2 className="h-12 w-12 animate-spin mx-auto text-primary" />
-                <div className="space-y-1">
-                  <p className="text-lg font-medium">Model wordt geladen...</p>
-                  <p className="text-sm text-muted-foreground">{loadingProgress}%</p>
-                </div>
-              </>
-            ) : (
-              <>
-                <Download className="h-12 w-12 mx-auto text-primary" />
-                <div className="space-y-1">
-                  <p className="text-lg font-medium">AI-model downloaden</p>
-                  <p className="text-sm text-muted-foreground">
-                    Eenmalige download (~1,5 GB). Daarna wordt het model lokaal in je
-                    browser opgeslagen en werkt de app offline. Er worden geen gegevens
-                    verzonden.
-                  </p>
-                </div>
-                <Button size="lg" onClick={() => loadModel()} disabled={!isWebGPUSupported}>
-                  <Download className="mr-2 h-5 w-5" />
-                  Download model
-                </Button>
-              </>
-            )}
-            {!isWebGPUSupported && (
-              <Alert variant="destructive" className="max-w-md mx-auto">
-                <AlertDescription>
-                  Deze applicatie vereist een browser met WebGPU-ondersteuning (zoals Chrome of Edge).
-                </AlertDescription>
-              </Alert>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Library vs. open document */}
+      {/* Library vs. open document — both usable while the model downloads */}
       {currentDocument ? (
         <DocumentWorkspace
           key={currentDocument.id}
@@ -124,7 +90,7 @@ export default function Home() {
           onUpdateDocument={(patch) => updateDocument(currentDocument.id, patch)}
           onClose={closeDocument}
           transcribe={transcribe}
-          isModelLoaded={isModelLoaded}
+          {...modelStatus}
         />
       ) : (
         <DocumentLibrary
@@ -133,6 +99,7 @@ export default function Home() {
           onCreate={createDocument}
           onRename={renameDocument}
           onDelete={deleteDocument}
+          {...modelStatus}
         />
       )}
     </>
