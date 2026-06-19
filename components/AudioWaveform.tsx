@@ -20,11 +20,19 @@ export function AudioWaveform({
   useEffect(() => {
     if (!containerRef.current) return
 
+    // Resolve theme colors to concrete values — WaveSurfer renders to canvas,
+    // so it can't use `var(--token)`, and the theme tokens are oklch (not hsl).
+    const rootStyles = getComputedStyle(document.documentElement)
+    const waveColor =
+      rootStyles.getPropertyValue("--muted-foreground").trim() || "#9ca3af"
+    const progressColor =
+      rootStyles.getPropertyValue("--primary").trim() || "#3b82f6"
+
     // Create WaveSurfer instance
     const wavesurfer = WaveSurfer.create({
       container: containerRef.current,
-      waveColor: "hsl(var(--primary) / 0.3)",
-      progressColor: "hsl(var(--primary))",
+      waveColor,
+      progressColor,
       barWidth: 10,
       barGap: 5,
       barRadius: 10,

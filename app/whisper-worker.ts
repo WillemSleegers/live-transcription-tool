@@ -1,6 +1,6 @@
 // Polyfill process.env for the worker
 if (typeof process === 'undefined') {
-    (globalThis as any).process = { env: {} };
+    (globalThis as unknown as { process: { env: Record<string, string> } }).process = { env: {} };
 }
 
 import {
@@ -74,6 +74,8 @@ class WhisperPipeline {
         const inputs = await processor(dummy_input);
         await model.generate({
             ...inputs,
+            language: TRANSCRIPTION_LANGUAGE,
+            task: 'transcribe',
             max_new_tokens: 1,
         });
 
@@ -132,61 +134,73 @@ self.addEventListener('message', async (event) => {
             });
         }
     } else if (type === 'transcribe') {
-        try {
-            const text = await WhisperPipeline.transcribe(
-                data.audio,
-                data.language || TRANSCRIPTION_LANGUAGE
-            );
+        // Retry transient failures before falling back to a full model reset.
+        // Resetting reloads a ~1.5GB model, so we only do it as a last resort.
+        const MAX_ATTEMPTS = 2;
+        let lastError: unknown = null;
 
-            // Post-process to remove common hallucinations
-            let cleanedText = text || '';
+        for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            try {
+                const text = await WhisperPipeline.transcribe(
+                    data.audio,
+                    data.language || TRANSCRIPTION_LANGUAGE
+                );
 
-            // Remove common Dutch subtitle/TV hallucinations (case-insensitive)
-            const hallucinationPatterns = [
-                /\(C\)\s*TV\s+GELDERLAND\s+\d{4}/gi,
-                /TV\s+GELDERLAND\s+\d{4}/gi,
-                /Ondertiteling\s*.*$/gi,
-                /Ondertitels\s*.*$/gi,
-                /Bijdrage\s*.*$/gi,
-            ];
+                // Post-process to remove common hallucinations
+                let cleanedText = text || '';
 
-            for (const pattern of hallucinationPatterns) {
-                cleanedText = cleanedText.replace(pattern, '').trim();
-            }
+                // Remove common Dutch subtitle/TV hallucinations (case-insensitive)
+                const hallucinationPatterns = [
+                    /\(C\)\s*TV\s+GELDERLAND\s+\d{4}/gi,
+                    /TV\s+GELDERLAND\s+\d{4}/gi,
+                    /Ondertiteling\s*.*$/gi,
+                    /Ondertitels\s*.*$/gi,
+                    /Bijdrage\s*.*$/gi,
+                ];
 
-            // Filter out empty or meaningless transcriptions
-            const cleanedForCheck = cleanedText.replace(/^[\s.,!?;:-]+|[\s.,!?;:-]+$/g, '').trim();
-
-            // Only send if there's actual content (at least one alphanumeric character)
-            if (cleanedForCheck.length === 0 || !/[a-zA-Z0-9]/.test(cleanedForCheck)) {
-                console.log('[Worker] Filtered out empty/punctuation-only transcription:', cleanedText);
-                cleanedText = ''; // Send empty string to indicate no meaningful content
-            }
-
-            self.postMessage({
-                type: 'result',
-                data: { text: cleanedText }
-            });
-        } catch (error) {
-            console.error('[Worker] Error during transcription:', error);
-
-            // Reset model instance on error to recover from GPU memory issues
-            console.log('[Worker] Resetting model due to error...');
-            WhisperPipeline.model = null;
-            WhisperPipeline.tokenizer = null;
-            WhisperPipeline.processor = null;
-
-            const message = error instanceof Error ? error.message :
-                           typeof error === 'string' ? error :
-                           'Transcription failed';
-
-            self.postMessage({
-                type: 'error',
-                data: {
-                    message,
-                    needsReload: true
+                for (const pattern of hallucinationPatterns) {
+                    cleanedText = cleanedText.replace(pattern, '').trim();
                 }
-            });
+
+                // Filter out empty or meaningless transcriptions
+                const cleanedForCheck = cleanedText.replace(/^[\s.,!?;:-]+|[\s.,!?;:-]+$/g, '').trim();
+
+                // Only send if there's actual content (at least one alphanumeric character)
+                if (cleanedForCheck.length === 0 || !/[a-zA-Z0-9]/.test(cleanedForCheck)) {
+                    console.log('[Worker] Filtered out empty/punctuation-only transcription:', cleanedText);
+                    cleanedText = ''; // Send empty string to indicate no meaningful content
+                }
+
+                self.postMessage({
+                    type: 'result',
+                    data: { text: cleanedText }
+                });
+                return; // Success — done.
+            } catch (error) {
+                lastError = error;
+                console.error(`[Worker] Transcription attempt ${attempt}/${MAX_ATTEMPTS} failed:`, error);
+                if (attempt < MAX_ATTEMPTS) {
+                    console.log('[Worker] Retrying transcription with existing model...');
+                }
+            }
         }
+
+        // All attempts failed — reset model to recover from GPU memory issues
+        console.log('[Worker] All transcription attempts failed, resetting model...');
+        WhisperPipeline.model = null;
+        WhisperPipeline.tokenizer = null;
+        WhisperPipeline.processor = null;
+
+        const message = lastError instanceof Error ? lastError.message :
+                       typeof lastError === 'string' ? lastError :
+                       'Transcription failed';
+
+        self.postMessage({
+            type: 'error',
+            data: {
+                message,
+                needsReload: true
+            }
+        });
     }
 });

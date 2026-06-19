@@ -92,7 +92,7 @@ export const UneditedMark = Mark.create({
               if (!transaction.docChanged) return
 
               transaction.steps.forEach((step) => {
-                // @ts-ignore - accessing private _map property for performance
+                // @ts-expect-error - accessing private _map property for performance
                 const map = step.getMap?.() || step._map
                 if (map) {
                   map.forEach((oldStart: number, oldEnd: number, newStart: number, newEnd: number) => {

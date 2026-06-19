@@ -32,6 +32,7 @@ import { WHISPER_MODEL_SIZE, TRANSCRIPTION_LANGUAGE, getSpeakerColor } from "@/l
 import { exportToTxt, exportToDocx, exportToJson, downloadFile } from "@/lib/export"
 import { summarizeText, type SummarizationMethod } from "@/lib/summarization"
 import type { ViewMode, TranscriptSegment, Speaker } from "@/lib/types"
+import type { JSONContent } from "@tiptap/react"
 
 // Browser detection
 function isChrome() {
@@ -58,6 +59,8 @@ export default function Home() {
   // Use localStorage for persistence with 500ms debounce
   const [segments, setSegments] = useLocalStorage<TranscriptSegment[]>('ltt-segments', [])
   const [speakers, setSpeakers] = useLocalStorage<Speaker[]>('ltt-speakers', [])
+  // Editor (TipTap) content persisted as JSON so work survives reloads
+  const [editorContent, setEditorContent] = useLocalStorage<JSONContent | null>('ltt-editor', null)
   const [editorActiveStates, setEditorActiveStates] = useState({
     bold: false,
     italic: false,
@@ -582,7 +585,11 @@ export default function Home() {
               <h2 className="text-xl font-semibold">Transcriptie</h2>
 
               {viewMode === 'editor' ? (
-                <TranscriptEditor ref={editorRef} />
+                <TranscriptEditor
+                  ref={editorRef}
+                  initialContent={editorContent ?? ""}
+                  onUpdate={setEditorContent}
+                />
               ) : (
                 <SegmentList
                   segments={segments}

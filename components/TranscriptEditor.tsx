@@ -5,12 +5,12 @@ import StarterKit from "@tiptap/starter-kit"
 import Placeholder from "@tiptap/extension-placeholder"
 import { useImperativeHandle, forwardRef } from "react"
 import { TimestampNode, UneditedMark } from "@/lib/tiptap-extensions"
-import type { Editor } from "@tiptap/react"
+import type { Editor, JSONContent } from "@tiptap/react"
 
 interface TranscriptEditorProps {
-  initialContent?: string
+  initialContent?: JSONContent | string
   placeholder?: string
-  currentRecordingTime?: number
+  onUpdate?: (content: JSONContent) => void
 }
 
 export interface TranscriptEditorHandle {
@@ -23,7 +23,7 @@ export interface TranscriptEditorHandle {
 export const TranscriptEditor = forwardRef<
   TranscriptEditorHandle,
   TranscriptEditorProps
->(({ initialContent = "", placeholder = "Transcripties verschijnen hier...", currentRecordingTime = 0 }, ref) => {
+>(({ initialContent = "", placeholder = "Transcripties verschijnen hier...", onUpdate }, ref) => {
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -44,6 +44,9 @@ export const TranscriptEditor = forwardRef<
     ],
     content: initialContent,
     immediatelyRender: false, // Fix SSR hydration mismatch
+    onUpdate: ({ editor }) => {
+      onUpdate?.(editor.getJSON())
+    },
     editorProps: {
       attributes: {
         class:
