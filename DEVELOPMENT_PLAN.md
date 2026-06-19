@@ -93,15 +93,19 @@ Sequenced **stabilize → unify boundaries → polish → extend**.
 - [x] **A4.** Waveform resolves theme tokens (`--muted-foreground`/`--primary`)
       to concrete oklch values at runtime instead of the invalid `hsl(var(...))`.
 
-### Phase B — Resolve the editor/segments boundary
+### Phase B — Resolve the editor/segments boundary ✅ DONE (2026-06-19)
 Modes stay independent. Goal: never silently fork data.
-- [ ] **B1.** Persist both stores (A1 covers editor; segments already persist).
-- [ ] **B2.** Make switching modes a deliberate **one-way conversion**:
-      - segments → editor: join text with speaker labels + timestamps.
-      - editor → segments: split on sentence/paragraph boundaries.
-      - Show the user what will happen; don't auto-fork.
-- [ ] **B3.** Alternative if B2 is too heavy: lock the mode toggle once a session
-      has content, with an explicit "start new session to switch" affordance.
+Chosen approach: **B3 (lock mode once content exists)** — B2 conversion was
+rejected as too lossy on round-trip switches.
+- [x] **B1.** Both stores persist (A1 covers editor `ltt-editor`; segments
+      already persist to `ltt-segments`).
+- [x] **B3.** The view toggle locks once the active view holds content: the
+      other tab is `disabled` with an explanatory tooltip, and a "Nieuwe sessie"
+      action (with confirm dialog) clears both stores + the live editor to
+      unlock. Speakers are preserved. Empty-text TipTap docs don't count as
+      content (`isEditorContentEmpty`).
+- [ ] **B2.** (Not pursued) One-way conversion on switch — revisit only if users
+      ask to carry content between views.
 
 ### Phase C — Polish UX
 - [ ] **C1.** Implement the advertised keyboard shortcuts in segments mode — or

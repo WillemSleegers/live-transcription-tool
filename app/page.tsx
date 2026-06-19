@@ -17,6 +17,16 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Progress } from "@/components/ui/progress"
 import { Textarea } from "@/components/ui/textarea"
 import { Separator } from "@/components/ui/separator"
@@ -52,6 +62,23 @@ function isChrome() {
   )
 }
 
+// True when a TipTap document contains no actual text. Used to decide whether
+// the editor view holds content worth locking the mode toggle for.
+function isEditorContentEmpty(content: JSONContent | null): boolean {
+  if (!content) return true
+  let hasText = false
+  const walk = (node: JSONContent) => {
+    if (hasText) return
+    if (node.type === "text" && node.text && node.text.trim().length > 0) {
+      hasText = true
+      return
+    }
+    node.content?.forEach(walk)
+  }
+  walk(content)
+  return !hasText
+}
+
 export default function Home() {
   const [isChromeDetected, setIsChromeDetected] = useState(true)
   const [viewMode, setViewMode] = useState<ViewMode>('editor')
@@ -72,6 +99,9 @@ export default function Home() {
 
   // Settings state
   const [showSettingsDialog, setShowSettingsDialog] = useState(false)
+
+  // Session clear confirmation
+  const [showClearDialog, setShowClearDialog] = useState(false)
 
   // Summary state
   const [showSummaryDialog, setShowSummaryDialog] = useState(false)
@@ -408,6 +438,25 @@ export default function Home() {
     }
   }, [viewMode, setSegments])
 
+  // Clear the current session so the user can switch view modes again.
+  // Wipes both stores (and the live editor); keeps speakers for reuse.
+  const handleNewSession = useCallback(() => {
+    setSegments([])
+    setEditorContent(null)
+    editorRef.current?.getEditor()?.commands.clearContent(true)
+    setShowClearDialog(false)
+  }, [setSegments, setEditorContent])
+
+  // Mode lock: once the active view holds content, the toggle locks so new
+  // transcription can't silently fork into the other (separate) store.
+  const editorHasContent = !isEditorContentEmpty(editorContent)
+  const segmentsHasContent = segments.length > 0
+  const editorTabDisabled = viewMode === 'segments' && segmentsHasContent
+  const segmentsTabDisabled = viewMode === 'editor' && editorHasContent
+  const currentViewHasContent =
+    (viewMode === 'editor' && editorHasContent) ||
+    (viewMode === 'segments' && segmentsHasContent)
+
   const error = whisperError || audioError
 
   return (
@@ -464,25 +513,44 @@ export default function Home() {
             </div>
 
             {/* View Mode Toggle */}
-            <div className="flex gap-2 p-1 bg-muted rounded-lg">
-              <Button
-                variant={viewMode === 'editor' ? 'default' : 'ghost'}
-                size="sm"
-                className="flex-1"
-                onClick={() => setViewMode('editor')}
-              >
-                <FileText className="h-4 w-4 mr-2" />
-                Editor
-              </Button>
-              <Button
-                variant={viewMode === 'segments' ? 'default' : 'ghost'}
-                size="sm"
-                className="flex-1"
-                onClick={() => setViewMode('segments')}
-              >
-                <ListTree className="h-4 w-4 mr-2" />
-                Segmenten
-              </Button>
+            <div className="space-y-2">
+              <div className="flex gap-2 p-1 bg-muted rounded-lg">
+                <Button
+                  variant={viewMode === 'editor' ? 'default' : 'ghost'}
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => setViewMode('editor')}
+                  disabled={editorTabDisabled}
+                  title={editorTabDisabled ? "Begin een nieuwe sessie om van weergave te wisselen" : undefined}
+                >
+                  <FileText className="h-4 w-4 mr-2" />
+                  Editor
+                </Button>
+                <Button
+                  variant={viewMode === 'segments' ? 'default' : 'ghost'}
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => setViewMode('segments')}
+                  disabled={segmentsTabDisabled}
+                  title={segmentsTabDisabled ? "Begin een nieuwe sessie om van weergave te wisselen" : undefined}
+                >
+                  <ListTree className="h-4 w-4 mr-2" />
+                  Segmenten
+                </Button>
+              </div>
+              {currentViewHasContent && (
+                <div className="flex items-center justify-between gap-2 pl-1 text-xs text-muted-foreground">
+                  <span>Weergave vergrendeld</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => setShowClearDialog(true)}
+                  >
+                    Nieuwe sessie
+                  </Button>
+                </div>
+              )}
             </div>
 
             {/* Recording Button */}
@@ -711,6 +779,26 @@ export default function Home() {
             </aside>
           )}
         </div>
+
+        {/* New Session Confirmation */}
+        <AlertDialog open={showClearDialog} onOpenChange={setShowClearDialog}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Nieuwe sessie starten</AlertDialogTitle>
+              <AlertDialogDescription>
+                Hiermee wordt de huidige transcriptie (zowel editor als segmenten) gewist
+                zodat je van weergave kunt wisselen. Sprekers blijven behouden. Deze actie
+                kan niet ongedaan worden gemaakt.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Annuleren</AlertDialogCancel>
+              <AlertDialogAction onClick={handleNewSession}>
+                Wissen
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         {/* Prompt Dialog */}
         <Dialog open={showPromptDialog} onOpenChange={setShowPromptDialog}>
