@@ -93,10 +93,13 @@ Sequenced **stabilize → unify boundaries → polish → extend**.
 - [x] **A4.** Waveform resolves theme tokens (`--muted-foreground`/`--primary`)
       to concrete oklch values at runtime instead of the invalid `hsl(var(...))`.
 
-### Phase B — Resolve the editor/segments boundary ✅ DONE (2026-06-19)
+### Phase B — Resolve the editor/segments boundary ✅ DONE, then SUPERSEDED by Phase E
 Modes stay independent. Goal: never silently fork data.
 Chosen approach: **B3 (lock mode once content exists)** — B2 conversion was
 rejected as too lossy on round-trip switches.
+**Note:** Phase E (document-based system) removed the in-session mode toggle
+entirely, so the B3 lock/clear UI no longer exists — a document's type is fixed
+at creation, which dissolves the forking problem at the root.
 - [x] **B1.** Both stores persist (A1 covers editor `ltt-editor`; segments
       already persist to `ltt-segments`).
 - [x] **B3.** The view toggle locks once the active view holds content: the
@@ -122,11 +125,33 @@ rejected as too lossy on round-trip switches.
       mobile as a known trade-off).
 
 ### Phase D — Extend
-- [ ] **D1.** Multi-session management (the designed-but-unused `TranscriptSession`
-      type): save/load/list named sessions.
+- [x] **D1.** Multi-document management — delivered as Phase E (below).
 - [ ] **D2.** Tests for pure logic: export, speaker color, hallucination filters,
-      VAD constant math, conversion functions from B2.
+      VAD constant math, document migration.
 - [ ] **D3.** Rewrite `CLAUDE.md` / `TODO.md` / `PROJECT.md` to match reality.
+
+### Phase E — Document-based system ✅ DONE (2026-06-19)
+Pivot: instead of one session that toggles between editor/segments, the app is
+now a library of **documents**. A document's **type is chosen at creation and
+fixed** (text vs. segments), which dissolves the editor/segments forking problem
+(and removes the Phase B mode-lock).
+- [x] `TranscriptDocument` model + `DocumentType` ([lib/types.ts](lib/types.ts)).
+- [x] `useDocuments` hook ([hooks/useDocuments.ts](hooks/useDocuments.ts)) —
+      collection + current id in localStorage, CRUD, and one-time migration of
+      legacy `ltt-segments` / `ltt-editor` / `ltt-speakers` into documents.
+- [x] `DocumentLibrary` ([components/DocumentLibrary.tsx](components/DocumentLibrary.tsx)) —
+      home view: create (text/segments), open, rename, delete.
+- [x] `DocumentWorkspace` ([components/DocumentWorkspace.tsx](components/DocumentWorkspace.tsx)) —
+      the editing UI bound to one fixed-type document, with a back button; no
+      mode toggle. Speakers are per-document.
+- [x] `app/page.tsx` slimmed to: load model once (app-level, so switching docs
+      never reloads the 1.5GB model) + route between library and workspace.
+
+**Follow-ups / known gaps:**
+- Whole-documents array is persisted on every keystroke (debounced). Fine for a
+  handful of docs; switch to per-document keys if it grows.
+- No in-app rename from the workspace (rename lives in the library).
+- Editor formatting toolbar still hidden on mobile (from Phase C).
 
 ---
 

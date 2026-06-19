@@ -1,8 +1,38 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
+import type { JSONContent } from "@tiptap/react"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
+}
+
+/**
+ * Concatenate all text in a TipTap document. Used for word counts and to detect
+ * whether an editor document holds any real content.
+ */
+export function getEditorText(content: JSONContent | null | undefined): string {
+  if (!content) return ""
+  let text = ""
+  const walk = (node: JSONContent) => {
+    if (node.type === "text" && node.text) text += node.text + " "
+    node.content?.forEach(walk)
+  }
+  walk(content)
+  return text.trim()
+}
+
+/** Count words in an editor document. */
+export function getEditorWordCount(content: JSONContent | null | undefined): number {
+  const text = getEditorText(content)
+  return text ? text.split(/\s+/).length : 0
+}
+
+/** Format a millisecond duration as M:SS. */
+export function formatDuration(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000))
+  const m = Math.floor(totalSec / 60)
+  const s = totalSec % 60
+  return `${m}:${s.toString().padStart(2, "0")}`
 }
 
 /**
