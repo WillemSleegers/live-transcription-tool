@@ -82,6 +82,9 @@ export default function Home() {
   const [speakers, setSpeakers] = useLocalStorage<Speaker[]>('ltt-speakers', [])
   // Editor (TipTap) content persisted as JSON so work survives reloads
   const [editorContent, setEditorContent] = useLocalStorage<JSONContent | null>('ltt-editor', null)
+  // Remember whether the model was downloaded before, so returning users skip the
+  // download gate and load straight from the browser cache.
+  const [modelEverLoaded, setModelEverLoaded] = useLocalStorage<boolean>('ltt-model-ready', false)
   const [editorActiveStates, setEditorActiveStates] = useState({
     bold: false,
     italic: false,
@@ -125,12 +128,22 @@ export default function Home() {
     stopRecording,
   } = useAudioCapture()
 
-  // Detect WebGPU support and auto-load model on mount
+  // Detect WebGPU support on mount; auto-load the model only if it was already
+  // downloaded before (cached). First-time users get a consent gate instead of a
+  // surprise ~1.5GB download.
   useEffect(() => {
     setIsWebGPUSupported(hasWebGPU())
-    // Auto-load the Whisper model on page load
-    loadModel()
-  }, [loadModel])
+    if (modelEverLoaded) {
+      loadModel()
+    }
+  }, [loadModel, modelEverLoaded])
+
+  // Once the model has loaded successfully, remember it for next time.
+  useEffect(() => {
+    if (isModelLoaded) {
+      setModelEverLoaded(true)
+    }
+  }, [isModelLoaded, setModelEverLoaded])
 
   // Tick the recording timer once per second while recording
   useEffect(() => {
@@ -478,15 +491,39 @@ export default function Home() {
         </div>
       )}
 
-      {/* Model Loading Overlay */}
+      {/* Model Loading / Download Gate Overlay */}
       {!isModelLoaded && (
-        <div className="fixed inset-0 bg-background/95 backdrop-blur-sm z-40 flex items-center justify-center">
-          <div className="text-center space-y-4">
-            <Loader2 className="h-12 w-12 animate-spin mx-auto text-primary" />
-            <div className="space-y-1">
-              <p className="text-lg font-medium">Model wordt geladen...</p>
-              <p className="text-sm text-muted-foreground">{loadingProgress}%</p>
-            </div>
+        <div className="fixed inset-0 bg-background/95 backdrop-blur-sm z-40 flex items-center justify-center p-4">
+          <div className="text-center space-y-4 max-w-md">
+            {isModelLoading ? (
+              <>
+                <Loader2 className="h-12 w-12 animate-spin mx-auto text-primary" />
+                <div className="space-y-1">
+                  <p className="text-lg font-medium">Model wordt geladen...</p>
+                  <p className="text-sm text-muted-foreground">{loadingProgress}%</p>
+                </div>
+              </>
+            ) : (
+              <>
+                <Download className="h-12 w-12 mx-auto text-primary" />
+                <div className="space-y-1">
+                  <p className="text-lg font-medium">AI-model downloaden</p>
+                  <p className="text-sm text-muted-foreground">
+                    Eenmalige download (~1,5 GB). Daarna wordt het model lokaal in je
+                    browser opgeslagen en werkt de app offline. Er worden geen gegevens
+                    verzonden.
+                  </p>
+                </div>
+                <Button
+                  size="lg"
+                  onClick={() => loadModel()}
+                  disabled={!isWebGPUSupported}
+                >
+                  <Download className="mr-2 h-5 w-5" />
+                  Download model
+                </Button>
+              </>
+            )}
             {!isWebGPUSupported && (
               <Alert variant="destructive" className="max-w-md mx-auto">
                 <AlertDescription>
@@ -498,10 +535,10 @@ export default function Home() {
         </div>
       )}
 
-      {/* Three-Column Layout */}
-      <div className="flex w-full">
+      {/* Three-Column Layout (stacks vertically below lg) */}
+      <div className="flex flex-col lg:flex-row w-full">
           {/* Left Column - Controls & Waveform */}
-          <aside className="w-80 border-r bg-card p-6 flex flex-col gap-6">
+          <aside className="w-full lg:w-80 shrink-0 border-b lg:border-r lg:border-b-0 bg-card p-6 flex flex-col gap-6">
             {/* Compact Header */}
             <div className="flex items-start justify-between">
               <div className="space-y-1">
@@ -661,7 +698,7 @@ export default function Home() {
           </aside>
 
           {/* Middle Column - Live Editable Transcription */}
-          <main className="flex-1 p-6 overflow-y-auto">
+          <main className="flex-1 min-w-0 p-6 lg:overflow-y-auto">
             <div className="max-w-4xl mx-auto space-y-4">
               <div className="flex items-baseline justify-between">
                 <h2 className="text-xl font-semibold">Transcriptie</h2>
@@ -692,7 +729,7 @@ export default function Home() {
 
           {/* Right Column - Toolbar or Speaker Management */}
           {viewMode === 'editor' ? (
-            <aside className="w-20 border-l bg-card p-4 flex flex-col gap-3">
+            <aside className="hidden lg:flex w-20 border-l bg-card p-4 flex-col gap-3">
             <Button
               variant="outline"
               size="icon"
@@ -787,7 +824,7 @@ export default function Home() {
             </Button>
           </aside>
           ) : (
-            <aside className="w-64 border-l bg-card p-6">
+            <aside className="w-full lg:w-64 shrink-0 border-t lg:border-l lg:border-t-0 bg-card p-6">
               <SpeakerManagement
                 speakers={speakers}
                 onAddSpeaker={handleAddSpeaker}

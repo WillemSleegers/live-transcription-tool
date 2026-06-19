@@ -107,14 +107,19 @@ rejected as too lossy on round-trip switches.
 - [ ] **B2.** (Not pursued) One-way conversion on switch — revisit only if users
       ask to carry content between views.
 
-### Phase C — Polish UX
+### Phase C — Polish UX (partially done 2026-06-19)
 - [ ] **C1.** Implement the advertised keyboard shortcuts in segments mode — or
-      remove them from the docs. Pick one; don't leave the gap.
-- [ ] **C2.** Replace mount-time auto-download with a one-click
-      "Download model (~1.5GB)" gate; detect already-cached models to skip it.
-- [ ] **C3.** Modernize Chrome Summarizer detection (`Summarizer.availability()`);
-      relax browser gating to WebGPU feature-detection instead of UA-sniffing.
-- [ ] **C4.** Recording timer + segment count; responsive layout for narrow screens.
+      remove them from the docs. Pick one; don't leave the gap. *(Not started —
+      deferred.)*
+- [x] **C2.** Mount-time auto-download replaced with a one-click "Download model
+      (~1,5 GB)" consent gate. A `ltt-model-ready` flag remembers prior
+      downloads so returning users auto-load from cache and skip the gate.
+- [~] **C3.** Browser gating relaxed to WebGPU feature-detection (done). Chrome
+      Summarizer API modernization *not* done — deferred (needs Chrome AI to
+      verify; current WebLLM fallback still works).
+- [x] **C4.** Recording timer (M:SS) + live word/segment count added; layout
+      now stacks responsively below `lg` (editor formatting toolbar hidden on
+      mobile as a known trade-off).
 
 ### Phase D — Extend
 - [ ] **D1.** Multi-session management (the designed-but-unused `TranscriptSession`
