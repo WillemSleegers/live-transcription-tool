@@ -2,8 +2,6 @@
 
 import { useState, useRef, useEffect } from "react"
 import {
-  Mic,
-  Square,
   Bold,
   Italic,
   List,
@@ -38,10 +36,11 @@ import { AudioWaveform } from "@/components/AudioWaveform"
 import { TranscriptEditor, TranscriptEditorHandle } from "@/components/TranscriptEditor"
 import { SegmentList } from "@/components/SegmentList"
 import { SpeakerManagement } from "@/components/SpeakerManagement"
+import { ControlDock } from "@/components/ControlDock"
 import { getSpeakerColor } from "@/lib/constants"
 import { exportToTxt, exportToDocx, exportToJson, downloadFile } from "@/lib/export"
 import { summarizeText, type SummarizationMethod } from "@/lib/summarization"
-import { getEditorWordCount, formatDuration } from "@/lib/utils"
+import { getEditorWordCount } from "@/lib/utils"
 import type { TranscriptDocument, TranscriptSegment, Speaker } from "@/lib/types"
 import type { JSONContent } from "@tiptap/react"
 
@@ -53,6 +52,10 @@ interface DocumentWorkspaceProps {
   onClose: () => void
   transcribe: (audioData: Float32Array) => Promise<string>
   isModelLoaded: boolean
+  isModelLoading: boolean
+  loadingProgress: number
+  isWebGPUSupported: boolean
+  onDownloadModel: () => void
 }
 
 const DOCX_MIME =
@@ -64,6 +67,10 @@ export function DocumentWorkspace({
   onClose,
   transcribe,
   isModelLoaded,
+  isModelLoading,
+  loadingProgress,
+  isWebGPUSupported,
+  onDownloadModel,
 }: DocumentWorkspaceProps) {
   const isEditor = doc.type === "editor"
   const segments = doc.segments
@@ -348,6 +355,14 @@ export function DocumentWorkspace({
     stopRecording()
   }
 
+  const handleToggleRecord = () => {
+    if (isRecording) {
+      handleStopRecording()
+    } else {
+      handleStartRecording()
+    }
+  }
+
   const handleAddDemoText = () => {
     const demoTexts = [
       "Welkom bij de vergadering van vandaag. We gaan het hebben over de voortgang van het project.",
@@ -419,39 +434,7 @@ export function DocumentWorkspace({
             </Button>
           </div>
 
-          {/* Recording control — gated on the model (downloaded via the pill) */}
-          <div className="flex flex-col gap-2">
-            {!isRecording ? (
-              <Button
-                onClick={handleStartRecording}
-                size="lg"
-                className="w-full"
-                disabled={!isModelLoaded}
-                title={!isModelLoaded ? "Download eerst het AI-model om op te nemen" : undefined}
-              >
-                <Mic className="mr-2 h-5 w-5" />
-                Start Opname
-              </Button>
-            ) : (
-              <Button onClick={handleStopRecording} size="lg" variant="destructive" className="w-full">
-                <Square className="mr-2 h-5 w-5" />
-                Stop Opname
-              </Button>
-            )}
-            {isRecording ? (
-              <div className="text-center text-sm font-mono tabular-nums text-muted-foreground">
-                {formatDuration(recordingElapsedMs)}
-              </div>
-            ) : (
-              !isModelLoaded && (
-                <p className="text-center text-xs text-muted-foreground">
-                  Download het AI-model (rechtsboven) om op te nemen.
-                </p>
-              )
-            )}
-          </div>
-
-          {/* Waveform */}
+          {/* Waveform (recording is controlled from the bottom dock) */}
           <div className="shrink-0 w-full">
             <AudioWaveform mediaStream={mediaStream} isRecording={isRecording} />
             {isRecording && (
@@ -509,7 +492,7 @@ export function DocumentWorkspace({
         </aside>
 
         {/* Middle Column - Transcription */}
-        <main className="flex-1 min-w-0 p-6 lg:overflow-y-auto">
+        <main className="flex-1 min-w-0 p-6 pb-28 lg:overflow-y-auto">
           <div className="max-w-4xl mx-auto space-y-4">
             <div className="flex items-baseline justify-between">
               <h2 className="text-xl font-semibold">Transcriptie</h2>
@@ -705,6 +688,19 @@ export function DocumentWorkspace({
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Persistent control dock */}
+      <ControlDock
+        isModelLoaded={isModelLoaded}
+        isModelLoading={isModelLoading}
+        loadingProgress={loadingProgress}
+        isWebGPUSupported={isWebGPUSupported}
+        onDownloadModel={onDownloadModel}
+        isRecording={isRecording}
+        recordingElapsedMs={recordingElapsedMs}
+        onToggleRecord={handleToggleRecord}
+        canRecord
+      />
     </div>
   )
 }

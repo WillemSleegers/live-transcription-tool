@@ -4,11 +4,9 @@ import { useEffect, useSyncExternalStore } from "react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useWhisperTranscription } from "@/hooks/useWhisperTranscription"
 import { useDocuments } from "@/hooks/useDocuments"
-import { useLocalStorage } from "@/hooks/useLocalStorage"
 import { DocumentLibrary } from "@/components/DocumentLibrary"
 import { DocumentWorkspace } from "@/components/DocumentWorkspace"
-import { ModelStatusPill } from "@/components/ModelStatusPill"
-import { WHISPER_MODEL_SIZE, TRANSCRIPTION_LANGUAGE } from "@/lib/constants"
+import { WHISPER_MODEL_SIZE, TRANSCRIPTION_LANGUAGE, WHISPER_MODEL_NAME } from "@/lib/constants"
 
 // WebGPU is required for on-device Whisper (transformers.js `device: 'webgpu'`).
 // Read it via useSyncExternalStore so it's true during SSR and the real value on
@@ -23,11 +21,26 @@ function useWebGPUSupported(): boolean {
   )
 }
 
+// Has the model already been downloaded into the browser's Cache Storage?
+// Lets us auto-load a cached model without triggering a fresh ~1.5GB download.
+async function isModelCached(): Promise<boolean> {
+  try {
+    if (typeof caches === "undefined") return false
+    const modelKey = WHISPER_MODEL_NAME.split("/").pop() ?? WHISPER_MODEL_NAME
+    const cacheNames = await caches.keys()
+    for (const name of cacheNames) {
+      const cache = await caches.open(name)
+      const keys = await cache.keys()
+      if (keys.some((req) => req.url.includes(modelKey))) return true
+    }
+  } catch {
+    // Cache Storage unavailable — treat as not cached.
+  }
+  return false
+}
+
 export default function Home() {
   const isWebGPUSupported = useWebGPUSupported()
-  // Remember whether the model was downloaded before, so returning users skip the
-  // download gate and load straight from the browser cache.
-  const [modelEverLoaded, setModelEverLoaded] = useLocalStorage<boolean>("ltt-model-ready", false)
 
   const {
     isModelLoading,
@@ -49,35 +62,31 @@ export default function Home() {
     closeDocument,
   } = useDocuments()
 
-  // Auto-load the model only if it was already downloaded before (cached).
-  // First-time users start the download themselves and can browse meanwhile.
+  // Auto-load only if the model is already cached in this browser. First-time
+  // users start the download themselves via the control dock.
   useEffect(() => {
-    if (modelEverLoaded) {
-      loadModel()
+    let cancelled = false
+    isModelCached().then((cached) => {
+      if (cached && !cancelled) loadModel()
+    })
+    return () => {
+      cancelled = true
     }
-  }, [loadModel, modelEverLoaded])
+  }, [loadModel])
 
-  // Once the model has loaded successfully, remember it for next time.
-  useEffect(() => {
-    if (isModelLoaded) {
-      setModelEverLoaded(true)
-    }
-  }, [isModelLoaded, setModelEverLoaded])
+  const modelStatus = {
+    isModelLoaded,
+    isModelLoading,
+    loadingProgress,
+    isWebGPUSupported,
+    onDownloadModel: loadModel,
+  }
 
   return (
     <>
-      {/* Model status — one fixed pill, identical position on every view */}
-      <ModelStatusPill
-        isModelLoaded={isModelLoaded}
-        isModelLoading={isModelLoading}
-        loadingProgress={loadingProgress}
-        isWebGPUSupported={isWebGPUSupported}
-        onDownload={loadModel}
-      />
-
       {/* Model errors (non-blocking) */}
       {whisperError && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-full max-w-md px-4">
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-full max-w-md px-4">
           <Alert variant="destructive">
             <AlertDescription>{whisperError}</AlertDescription>
           </Alert>
@@ -92,7 +101,7 @@ export default function Home() {
           onUpdateDocument={(patch) => updateDocument(currentDocument.id, patch)}
           onClose={closeDocument}
           transcribe={transcribe}
-          isModelLoaded={isModelLoaded}
+          {...modelStatus}
         />
       ) : (
         <DocumentLibrary
@@ -101,6 +110,7 @@ export default function Home() {
           onCreate={createDocument}
           onRename={renameDocument}
           onDelete={deleteDocument}
+          {...modelStatus}
         />
       )}
     </>

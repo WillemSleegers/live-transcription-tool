@@ -27,6 +27,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { ControlDock } from "@/components/ControlDock"
 import type { DocumentType, TranscriptDocument } from "@/lib/types"
 import { getEditorWordCount } from "@/lib/utils"
 
@@ -36,6 +37,11 @@ interface DocumentLibraryProps {
   onCreate: (type: DocumentType) => void
   onRename: (id: string, name: string) => void
   onDelete: (id: string) => void
+  isModelLoaded: boolean
+  isModelLoading: boolean
+  loadingProgress: number
+  isWebGPUSupported: boolean
+  onDownloadModel: () => void
 }
 
 function documentSummary(doc: TranscriptDocument): string {
@@ -62,6 +68,11 @@ export function DocumentLibrary({
   onCreate,
   onRename,
   onDelete,
+  isModelLoaded,
+  isModelLoading,
+  loadingProgress,
+  isWebGPUSupported,
+  onDownloadModel,
 }: DocumentLibraryProps) {
   const [renameTarget, setRenameTarget] = useState<TranscriptDocument | null>(null)
   const [renameValue, setRenameValue] = useState("")
@@ -81,7 +92,7 @@ export function DocumentLibrary({
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="max-w-3xl mx-auto px-6 py-12 space-y-8">
+      <div className="max-w-3xl mx-auto px-6 pt-12 pb-28 space-y-8">
         {/* Header */}
         <div className="space-y-1">
           <h1 className="text-3xl font-bold">LTT</h1>
@@ -228,6 +239,20 @@ export function DocumentLibrary({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Persistent control dock — record is disabled until a document is open */}
+      <ControlDock
+        isModelLoaded={isModelLoaded}
+        isModelLoading={isModelLoading}
+        loadingProgress={loadingProgress}
+        isWebGPUSupported={isWebGPUSupported}
+        onDownloadModel={onDownloadModel}
+        isRecording={false}
+        recordingElapsedMs={0}
+        onToggleRecord={() => {}}
+        canRecord={false}
+        recordDisabledHint="Open een document om op te nemen"
+      />
     </div>
   )
 }
