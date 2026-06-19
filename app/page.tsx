@@ -7,6 +7,7 @@ import { useDocuments } from "@/hooks/useDocuments"
 import { useLocalStorage } from "@/hooks/useLocalStorage"
 import { DocumentLibrary } from "@/components/DocumentLibrary"
 import { DocumentWorkspace } from "@/components/DocumentWorkspace"
+import { ModelStatusPill } from "@/components/ModelStatusPill"
 import { WHISPER_MODEL_SIZE, TRANSCRIPTION_LANGUAGE } from "@/lib/constants"
 
 // WebGPU is required for on-device Whisper (transformers.js `device: 'webgpu'`).
@@ -63,19 +64,20 @@ export default function Home() {
     }
   }, [isModelLoaded, setModelEverLoaded])
 
-  const modelStatus = {
-    isModelLoaded,
-    isModelLoading,
-    loadingProgress,
-    isWebGPUSupported,
-    onDownloadModel: loadModel,
-  }
-
   return (
     <>
+      {/* Model status — one fixed pill, identical position on every view */}
+      <ModelStatusPill
+        isModelLoaded={isModelLoaded}
+        isModelLoading={isModelLoading}
+        loadingProgress={loadingProgress}
+        isWebGPUSupported={isWebGPUSupported}
+        onDownload={loadModel}
+      />
+
       {/* Model errors (non-blocking) */}
       {whisperError && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-full max-w-md px-4">
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-full max-w-md px-4">
           <Alert variant="destructive">
             <AlertDescription>{whisperError}</AlertDescription>
           </Alert>
@@ -90,7 +92,7 @@ export default function Home() {
           onUpdateDocument={(patch) => updateDocument(currentDocument.id, patch)}
           onClose={closeDocument}
           transcribe={transcribe}
-          {...modelStatus}
+          isModelLoaded={isModelLoaded}
         />
       ) : (
         <DocumentLibrary
@@ -99,7 +101,6 @@ export default function Home() {
           onCreate={createDocument}
           onRename={renameDocument}
           onDelete={deleteDocument}
-          {...modelStatus}
         />
       )}
     </>

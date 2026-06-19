@@ -38,7 +38,6 @@ import { AudioWaveform } from "@/components/AudioWaveform"
 import { TranscriptEditor, TranscriptEditorHandle } from "@/components/TranscriptEditor"
 import { SegmentList } from "@/components/SegmentList"
 import { SpeakerManagement } from "@/components/SpeakerManagement"
-import { ModelStatus } from "@/components/ModelStatus"
 import { getSpeakerColor } from "@/lib/constants"
 import { exportToTxt, exportToDocx, exportToJson, downloadFile } from "@/lib/export"
 import { summarizeText, type SummarizationMethod } from "@/lib/summarization"
@@ -54,10 +53,6 @@ interface DocumentWorkspaceProps {
   onClose: () => void
   transcribe: (audioData: Float32Array) => Promise<string>
   isModelLoaded: boolean
-  isModelLoading: boolean
-  loadingProgress: number
-  isWebGPUSupported: boolean
-  onDownloadModel: () => void
 }
 
 const DOCX_MIME =
@@ -69,10 +64,6 @@ export function DocumentWorkspace({
   onClose,
   transcribe,
   isModelLoaded,
-  isModelLoading,
-  loadingProgress,
-  isWebGPUSupported,
-  onDownloadModel,
 }: DocumentWorkspaceProps) {
   const isEditor = doc.type === "editor"
   const segments = doc.segments
@@ -428,17 +419,16 @@ export function DocumentWorkspace({
             </Button>
           </div>
 
-          {/* Recording control — replaced by the model download/progress until ready */}
+          {/* Recording control — gated on the model (downloaded via the pill) */}
           <div className="flex flex-col gap-2">
-            {!isModelLoaded ? (
-              <ModelStatus
-                isModelLoading={isModelLoading}
-                loadingProgress={loadingProgress}
-                isWebGPUSupported={isWebGPUSupported}
-                onDownload={onDownloadModel}
-              />
-            ) : !isRecording ? (
-              <Button onClick={handleStartRecording} size="lg" className="w-full">
+            {!isRecording ? (
+              <Button
+                onClick={handleStartRecording}
+                size="lg"
+                className="w-full"
+                disabled={!isModelLoaded}
+                title={!isModelLoaded ? "Download eerst het AI-model om op te nemen" : undefined}
+              >
                 <Mic className="mr-2 h-5 w-5" />
                 Start Opname
               </Button>
@@ -448,10 +438,16 @@ export function DocumentWorkspace({
                 Stop Opname
               </Button>
             )}
-            {isRecording && (
+            {isRecording ? (
               <div className="text-center text-sm font-mono tabular-nums text-muted-foreground">
                 {formatDuration(recordingElapsedMs)}
               </div>
+            ) : (
+              !isModelLoaded && (
+                <p className="text-center text-xs text-muted-foreground">
+                  Download het AI-model (rechtsboven) om op te nemen.
+                </p>
+              )
             )}
           </div>
 
