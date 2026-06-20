@@ -249,6 +249,7 @@ export function DocumentLibrary({
         onDownloadModel={onDownloadModel}
         isRecording={false}
         recordingElapsedMs={0}
+        mediaStream={null}
         onToggleRecord={() => {}}
         canRecord={false}
         recordDisabledHint="Open een document om op te nemen"

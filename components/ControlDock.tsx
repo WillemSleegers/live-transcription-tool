@@ -2,6 +2,7 @@
 
 import { Mic, Square, Download, Loader2, AlertTriangle, CheckCircle2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { AudioWaveform } from "@/components/AudioWaveform"
 import { formatDuration } from "@/lib/utils"
 
 interface ControlDockProps {
@@ -14,6 +15,7 @@ interface ControlDockProps {
   // Recording
   isRecording: boolean
   recordingElapsedMs: number
+  mediaStream: MediaStream | null
   onToggleRecord: () => void
   /** False on the library (no open document); disables the record toggle. */
   canRecord: boolean
@@ -23,8 +25,10 @@ interface ControlDockProps {
 
 /**
  * The app's persistent control surface: a dock pinned bottom-center on every
- * view, holding the model download/status and the record toggle. Both sections
- * use fixed-width slots so the dock never changes size as state changes.
+ * view, holding the model status and the record toggle. Fixed-width slots keep
+ * the dock from changing size; the status slot shows the live waveform while
+ * recording (when the model status would otherwise be redundant) and the model
+ * status otherwise — only ever one at a time.
  */
 export function ControlDock({
   isModelLoaded,
@@ -34,6 +38,7 @@ export function ControlDock({
   onDownloadModel,
   isRecording,
   recordingElapsedMs,
+  mediaStream,
   onToggleRecord,
   canRecord,
   recordDisabledHint,
@@ -50,9 +55,19 @@ export function ControlDock({
   return (
     <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 px-4">
       <div className="flex items-center gap-3 rounded-full border bg-card/95 px-3 py-2 shadow-lg backdrop-blur">
-        {/* Model status — fixed-width slot so the dock width stays constant */}
-        <div className="flex w-[200px] items-center justify-center">
-          {!isWebGPUSupported ? (
+        {/* Shared slot: live waveform while recording, model status otherwise */}
+        <div className="flex h-9 w-[210px] items-center justify-center">
+          {isRecording ? (
+            <div className="w-full">
+              <AudioWaveform
+                mediaStream={mediaStream}
+                isRecording={isRecording}
+                height={36}
+                barWidth={4}
+                barGap={2}
+              />
+            </div>
+          ) : !isWebGPUSupported ? (
             <span
               className="flex items-center gap-2 px-2 text-sm text-destructive"
               title="Deze applicatie vereist een browser met WebGPU-ondersteuning (zoals Chrome of Edge)."

@@ -32,7 +32,6 @@ import { Textarea } from "@/components/ui/textarea"
 import { Separator } from "@/components/ui/separator"
 import { Label } from "@/components/ui/label"
 import { useAudioCapture } from "@/hooks/useAudioCapture"
-import { AudioWaveform } from "@/components/AudioWaveform"
 import { TranscriptEditor, TranscriptEditorHandle } from "@/components/TranscriptEditor"
 import { SegmentList } from "@/components/SegmentList"
 import { SpeakerManagement } from "@/components/SpeakerManagement"
@@ -116,7 +115,7 @@ export function DocumentWorkspace({
   const [summarizationMethod, setSummarizationMethod] = useState<SummarizationMethod | null>(null)
   const [customPrompt, setCustomPrompt] = useState<string>("")
 
-  const { isRecording, error: audioError, mediaStream, hasSpeech, startRecording, stopRecording } =
+  const { isRecording, error: audioError, mediaStream, startRecording, stopRecording } =
     useAudioCapture()
 
   // Tick the recording timer once per second while recording
@@ -434,23 +433,6 @@ export function DocumentWorkspace({
             </Button>
           </div>
 
-          {/* Waveform (recording is controlled from the bottom dock) */}
-          <div className="shrink-0 w-full">
-            <AudioWaveform mediaStream={mediaStream} isRecording={isRecording} />
-            {isRecording && (
-              <div className="mt-2 flex items-center gap-2 text-sm">
-                <div
-                  className={`w-2 h-2 rounded-full transition-colors ${
-                    hasSpeech ? "bg-green-500" : "bg-muted-foreground/30"
-                  }`}
-                />
-                <span className="text-muted-foreground">
-                  {hasSpeech ? "Spraak gedetecteerd" : "Aan het luisteren..."}
-                </span>
-              </div>
-            )}
-          </div>
-
           {/* Summary and Export */}
           <div className="mt-auto pt-4 border-t space-y-2">
             <DropdownMenu>
@@ -698,6 +680,7 @@ export function DocumentWorkspace({
         onDownloadModel={onDownloadModel}
         isRecording={isRecording}
         recordingElapsedMs={recordingElapsedMs}
+        mediaStream={mediaStream}
         onToggleRecord={handleToggleRecord}
         canRecord
       />

@@ -7,11 +7,17 @@ import RecordPlugin from "wavesurfer.js/dist/plugins/record.js"
 interface AudioWaveformProps {
   mediaStream: MediaStream | null
   isRecording: boolean
+  height?: number
+  barWidth?: number
+  barGap?: number
 }
 
 export function AudioWaveform({
   mediaStream,
   isRecording,
+  height = 64,
+  barWidth = 10,
+  barGap = 5,
 }: AudioWaveformProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const wavesurferRef = useRef<WaveSurfer | null>(null)
@@ -33,12 +39,12 @@ export function AudioWaveform({
       container: containerRef.current,
       waveColor,
       progressColor,
-      barWidth: 10,
-      barGap: 5,
+      barWidth,
+      barGap,
       barRadius: 10,
       normalize: false,
       barHeight: 1,
-      height: 64,
+      height,
     })
 
     wavesurferRef.current = wavesurfer
