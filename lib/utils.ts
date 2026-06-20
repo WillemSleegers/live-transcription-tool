@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
+import type { Editor } from "@tiptap/core"
 import type { JSONContent } from "@tiptap/react"
 
 export function cn(...inputs: ClassValue[]) {
@@ -10,7 +11,7 @@ export function cn(...inputs: ClassValue[]) {
  * Concatenate all text in a TipTap document. Used for word counts and to detect
  * whether an editor document holds any real content.
  */
-export function getEditorText(content: JSONContent | null | undefined): string {
+function getEditorText(content: JSONContent | null | undefined): string {
   if (!content) return ""
   let text = ""
   const walk = (node: JSONContent) => {
@@ -53,6 +54,19 @@ export function calculateWeightedProgress(
   const loadedBytes = files.reduce((sum, f) => sum + f.loaded, 0);
 
   return totalBytes > 0 ? Math.round((loadedBytes / totalBytes) * 100) : 0;
+}
+
+/** Return the `unedited` mark's timestamp at the current cursor, or null if none. */
+export function getTimestampAtCursor(editor: Editor): number | null {
+  const { from } = editor.state.selection
+  let timestampMs: number | null = null
+  editor.state.doc.nodesBetween(from, from, (node) => {
+    const uneditedMark = node.marks.find((mark) => mark.type.name === "unedited")
+    if (uneditedMark && uneditedMark.attrs.time != null) {
+      timestampMs = uneditedMark.attrs.time
+    }
+  })
+  return timestampMs
 }
 
 /**

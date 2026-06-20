@@ -9,7 +9,6 @@
     "lint": "eslint"
   },
   "dependencies": {
-    "@audiowave/react": "^0.6",
     "@huggingface/transformers": "^3.8",
     "@mlc-ai/web-llm": "^0.2",
     "@radix-ui/react-alert-dialog": "^1.1",
@@ -19,6 +18,7 @@
     "@radix-ui/react-progress": "^1.1",
     "@radix-ui/react-separator": "^1.1",
     "@radix-ui/react-slot": "^1.2",
+    "@tiptap/core": "^3.11",
     "@tiptap/extension-placeholder": "^3.11",
     "@tiptap/pm": "^3.11",
     "@tiptap/react": "^3.11",

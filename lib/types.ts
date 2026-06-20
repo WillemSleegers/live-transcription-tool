@@ -41,6 +41,3 @@ export interface TranscriptDocument {
   segments: TranscriptSegment[] // used when type === "segments"
   speakers: Speaker[] // used when type === "segments"
 }
-
-/** @deprecated Superseded by per-document `DocumentType`. */
-export type ViewMode = "editor" | "segments"

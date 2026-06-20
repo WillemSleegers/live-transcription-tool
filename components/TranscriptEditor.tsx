@@ -5,6 +5,7 @@ import StarterKit from "@tiptap/starter-kit"
 import Placeholder from "@tiptap/extension-placeholder"
 import { useImperativeHandle, forwardRef } from "react"
 import { TimestampNode, UneditedMark } from "@/lib/tiptap-extensions"
+import { getTimestampAtCursor } from "@/lib/utils"
 import type { Editor, JSONContent } from "@tiptap/react"
 
 interface TranscriptEditorProps {
@@ -96,21 +97,7 @@ export const TranscriptEditor = forwardRef<
     insertTimestampAtCursor: () => {
       if (!editor) return
 
-      // Find the timestamp from the unedited mark at current cursor position
-      const { selection } = editor.state
-      const { from } = selection
-
-      // Get the node at cursor position
-      let timestampMs = 0
-      editor.state.doc.nodesBetween(from, from, (node) => {
-        // Check if this node has the unedited mark with time attribute
-        const uneditedMark = node.marks.find(mark => mark.type.name === 'unedited')
-        if (uneditedMark && uneditedMark.attrs.time) {
-          timestampMs = uneditedMark.attrs.time
-        }
-      })
-
-      // Insert the timestamp node
+      const timestampMs = getTimestampAtCursor(editor) ?? 0
       editor.chain().focus().insertTimestamp(timestampMs).run()
     },
     getEditor: () => editor,

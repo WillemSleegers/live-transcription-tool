@@ -10,7 +10,7 @@ export type SummarizationMethod = 'chrome-api' | 'webllm' | 'unsupported'
 /**
  * Detect which summarization method is available
  */
-export async function detectSummarizationMethod(): Promise<SummarizationMethod> {
+async function detectSummarizationMethod(): Promise<SummarizationMethod> {
   // Check for Chrome Summarizer API (Chrome 128+)
   if (typeof window !== 'undefined' && 'ai' in window) {
     const ai = (window as never)['ai'] as { summarizer?: { capabilities?: () => Promise<{ available: string }> } }
@@ -37,7 +37,7 @@ export async function detectSummarizationMethod(): Promise<SummarizationMethod> 
 /**
  * Summarize text using Chrome Summarizer API
  */
-export async function summarizeWithChromeAPI(
+async function summarizeWithChromeAPI(
   text: string,
   type: SummaryType = 'key-points',
   onProgress?: (progress: number) => void,
@@ -89,7 +89,7 @@ export async function summarizeWithChromeAPI(
 /**
  * Summarize text using WebLLM (fallback for non-Chrome browsers)
  */
-export async function summarizeWithWebLLM(
+async function summarizeWithWebLLM(
   text: string,
   _type: SummaryType = 'key-points',
   onProgress?: (progress: number, status?: string) => void,

@@ -117,32 +117,6 @@ export const TRANSCRIPTION_LANGUAGE = "nl";
 export const SAMPLE_RATE = 16000;
 
 /**
- * ONNX Runtime Threads
- *
- * Number of threads to use for WASM processing
- * - Higher values: Faster processing (if CPU supports it)
- * - Lower values: Less CPU usage
- */
-export const ONNX_NUM_THREADS = 4;
-
-/**
- * Whisper Chunk Length (seconds)
- *
- * Maximum audio length processed by Whisper in a single pass
- * Should match MAX_CHUNK_DURATION_MS / 1000
- */
-export const WHISPER_CHUNK_LENGTH_S = 30;
-
-/**
- * Whisper Stride Length (seconds)
- *
- * Overlap between consecutive chunks in Whisper processing
- * - 0: No overlap (faster, may miss words at boundaries)
- * - 5: 5-second overlap (slower, better accuracy at boundaries)
- */
-export const WHISPER_STRIDE_LENGTH_S = 0;
-
-/**
  * Speaker Color Generation
  *
  * Generates visually distinct colors for speaker identification using
