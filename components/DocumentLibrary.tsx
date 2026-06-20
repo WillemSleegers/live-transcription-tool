@@ -136,7 +136,7 @@ export function DocumentLibrary({
         {/* Document list */}
         <div className="space-y-2">
           <h2 className="text-sm font-medium text-muted-foreground">
-            Documenten ({documents.length})
+            Documenten
           </h2>
 
           {sorted.length === 0 ? (

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useRef, useEffect } from "react"
-import { Download, Sparkles, Settings, ChevronLeft } from "lucide-react"
+import { MoreVertical, Sparkles, Settings, ChevronLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
@@ -259,7 +259,7 @@ export function DocumentWorkspace({
     : `${segments.length} ${segments.length === 1 ? "segment" : "segmenten"}`
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="flex h-screen bg-background">
       {audioError && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-full max-w-md px-4">
           <Alert variant="destructive">
@@ -268,106 +268,102 @@ export function DocumentWorkspace({
         </div>
       )}
 
-      <div className="flex flex-col lg:flex-row w-full">
-        {/* Left Column - Controls */}
-        <aside className="w-full lg:w-80 shrink-0 border-b lg:border-r lg:border-b-0 bg-card p-6 flex flex-col gap-6">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 space-y-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="-ml-2 h-7 px-2 text-muted-foreground"
-                onClick={onClose}
-              >
-                <ChevronLeft className="h-4 w-4 mr-1" />
-                Documenten
-              </Button>
-              <h1 className="text-lg font-semibold truncate" title={doc.name}>
+      {/* Narrow back navigation column */}
+      <div className="w-12 shrink-0 bg-card flex flex-col items-center pt-3">
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onClose}
+          title="Documenten"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </Button>
+      </div>
+
+      <div className="flex flex-1 min-w-0 overflow-hidden">
+        {/* Main column */}
+        <main className="flex-1 min-w-0 overflow-y-auto pb-24">
+          <div className="max-w-4xl mx-auto px-6">
+            <div className="py-3 flex items-center justify-between gap-4">
+              <h1 className="text-lg font-semibold truncate min-w-0" title={doc.name}>
                 {doc.name}
               </h1>
+              <span className="text-sm text-muted-foreground tabular-nums shrink-0">{countLabel}</span>
             </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setShowSettingsDialog(true)}
-              title="Instellingen"
-            >
-              <Settings className="h-5 w-5" />
-            </Button>
-          </div>
-
-          <div className="mt-auto pt-4 border-t space-y-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="default"
-                  size="sm"
-                  className="w-full"
-                  disabled={summarize.isSummarizing || (!isEditor && segments.length === 0)}
-                >
-                  <Sparkles className="h-4 w-4 mr-2" />
-                  {summarize.isSummarizing ? "Samenvatten..." : "Samenvatten"}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-56">
-                <DropdownMenuItem onClick={() => summarize.handleSummarize(false)}>
-                  Standaard samenvatting
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => summarize.setShowPromptDialog(true)}>
-                  Custom prompt
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="w-full">
-                  <Download className="h-4 w-4 mr-2" />
-                  Exporteer
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-56">
-                <DropdownMenuItem onClick={handleExportTxt}>Exporteer als TXT</DropdownMenuItem>
-                <DropdownMenuItem onClick={handleExportDocx}>Exporteer als DOCX</DropdownMenuItem>
-                <DropdownMenuItem onClick={handleExportJson}>Exporteer als JSON</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </aside>
-
-        {/* Middle Column - Transcription */}
-        <main className="flex-1 min-w-0 p-6 pb-28 lg:overflow-y-auto">
-          <div className="max-w-4xl mx-auto space-y-4">
-            <div className="flex items-baseline justify-between">
-              <h2 className="text-xl font-semibold">Transcriptie</h2>
-              <span className="text-sm text-muted-foreground tabular-nums">{countLabel}</span>
+            <div className="py-6 space-y-4">
+              {isEditor ? (
+                <TranscriptEditor
+                  ref={editorRef}
+                  initialContent={editorContent ?? ""}
+                  onUpdate={setEditorContent}
+                />
+              ) : (
+                <SegmentList
+                  segments={segments}
+                  speakers={speakers}
+                  onUpdateSegment={handleUpdateSegment}
+                  onDeleteSegment={handleDeleteSegment}
+                  onMergeSegment={handleMergeSegment}
+                  onSplitSegment={handleSplitSegment}
+                  onSpeakerChange={handleSpeakerChange}
+                />
+              )}
             </div>
-
-            {isEditor ? (
-              <TranscriptEditor
-                ref={editorRef}
-                initialContent={editorContent ?? ""}
-                onUpdate={setEditorContent}
-              />
-            ) : (
-              <SegmentList
-                segments={segments}
-                speakers={speakers}
-                onUpdateSegment={handleUpdateSegment}
-                onDeleteSegment={handleDeleteSegment}
-                onMergeSegment={handleMergeSegment}
-                onSplitSegment={handleSplitSegment}
-                onSpeakerChange={handleSpeakerChange}
-              />
-            )}
           </div>
         </main>
 
-        {/* Right Column - Editor toolbar or Speaker management */}
+        {/* Right column - Editor toolbar or Speaker management */}
         {isEditor ? (
-          <EditorToolbar editorRef={editorRef} />
+          <EditorToolbar
+            editorRef={editorRef}
+            onSummarize={() => summarize.handleSummarize(false)}
+            onSummarizeWithPrompt={() => summarize.setShowPromptDialog(true)}
+            isSummarizing={summarize.isSummarizing}
+            onSettings={() => setShowSettingsDialog(true)}
+            onExportTxt={handleExportTxt}
+            onExportDocx={handleExportDocx}
+            onExportJson={handleExportJson}
+          />
         ) : (
-          <aside className="w-full lg:w-64 shrink-0 border-t lg:border-l lg:border-t-0 bg-card p-6">
+          <aside className="w-64 shrink-0 bg-card pt-3 px-6 pb-6 overflow-y-auto space-y-6">
+            <div className="flex justify-end gap-3">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon">
+                    <MoreVertical className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuItem onClick={handleExportTxt}>Exporteer als TXT</DropdownMenuItem>
+                  <DropdownMenuItem onClick={handleExportDocx}>Exporteer als DOCX</DropdownMenuItem>
+                  <DropdownMenuItem onClick={handleExportJson}>Exporteer als JSON</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button variant="ghost" size="icon" onClick={() => setShowSettingsDialog(true)} title="Instellingen">
+                <Settings className="h-4 w-4" />
+              </Button>
+            </div>
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full justify-start"
+                    disabled={summarize.isSummarizing || segments.length === 0}
+                  >
+                    <Sparkles className="h-4 w-4 mr-2" />
+                    {summarize.isSummarizing ? "Samenvatten..." : "Samenvatten"}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-48">
+                  <DropdownMenuItem onClick={() => summarize.handleSummarize(false)}>
+                    Standaard samenvatting
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => summarize.setShowPromptDialog(true)}>
+                    Custom prompt
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             <SpeakerManagement
               speakers={speakers}
               onAddSpeaker={handleAddSpeaker}

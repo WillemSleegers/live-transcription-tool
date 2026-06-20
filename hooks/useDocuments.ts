@@ -24,22 +24,14 @@ function defaultName(type: DocumentType): string {
 
 export interface UseDocumentsReturn {
   documents: TranscriptDocument[]
-  currentDocument: TranscriptDocument | null
   createDocument: (type: DocumentType, name?: string) => string
   updateDocument: (id: string, patch: Partial<TranscriptDocument>) => void
   renameDocument: (id: string, name: string) => void
   deleteDocument: (id: string) => void
-  openDocument: (id: string) => void
-  closeDocument: () => void
 }
 
-/**
- * Manages the collection of saved transcript documents plus which one is open.
- * Persists to localStorage and migrates pre-document data on first run.
- */
 export function useDocuments(): UseDocumentsReturn {
   const [documents, setDocuments] = useLocalStorage<TranscriptDocument[]>("ltt-documents", [])
-  const [currentId, setCurrentId] = useLocalStorage<string | null>("ltt-current-doc", null)
   const [migrated, setMigrated] = useLocalStorage<boolean>("ltt-migrated-v1", false)
   const migrationRan = useRef(false)
 
@@ -62,7 +54,6 @@ export function useDocuments(): UseDocumentsReturn {
       const now = Date.now()
       const migratedDocs: TranscriptDocument[] = []
 
-      // An editor document, if the old editor held any text.
       if (legacyEditor && JSON.stringify(legacyEditor).includes('"text"')) {
         migratedDocs.push({
           id: createId(),
@@ -76,7 +67,6 @@ export function useDocuments(): UseDocumentsReturn {
         })
       }
 
-      // A segments document, if the old segment list had content.
       if (legacySegments.length > 0) {
         migratedDocs.push({
           id: createId(),
@@ -100,8 +90,6 @@ export function useDocuments(): UseDocumentsReturn {
     }
   }, [migrated, setDocuments, setMigrated])
 
-  const currentDocument = documents.find((d) => d.id === currentId) ?? null
-
   const createDocument = (type: DocumentType, name?: string): string => {
     const id = createId()
     const now = Date.now()
@@ -116,7 +104,6 @@ export function useDocuments(): UseDocumentsReturn {
       speakers: [],
     }
     setDocuments((prev) => [doc, ...prev])
-    setCurrentId(id)
     return id
   }
 
@@ -134,20 +121,13 @@ export function useDocuments(): UseDocumentsReturn {
 
   const deleteDocument = (id: string) => {
     setDocuments((prev) => prev.filter((d) => d.id !== id))
-    setCurrentId((cur) => (cur === id ? null : cur))
   }
-
-  const openDocument = (id: string) => setCurrentId(id)
-  const closeDocument = () => setCurrentId(null)
 
   return {
     documents,
-    currentDocument,
     createDocument,
     updateDocument,
     renameDocument,
     deleteDocument,
-    openDocument,
-    closeDocument,
   }
 }

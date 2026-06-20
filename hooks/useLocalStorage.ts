@@ -1,41 +1,25 @@
 import { useEffect, useState } from 'react'
 
-/**
- * Custom hook for persisting state to localStorage
- * Automatically saves on state change with debouncing
- */
 export function useLocalStorage<T>(
   key: string,
   initialValue: T,
   debounceMs = 500
 ): [T, React.Dispatch<React.SetStateAction<T>>] {
-  // State to store our value
-  // Pass initial state function to useState so logic is only executed once
-  const [storedValue, setStoredValue] = useState<T>(() => {
-    if (typeof window === 'undefined') {
-      return initialValue
-    }
-    try {
-      // Get from local storage by key
-      const item = window.localStorage.getItem(key)
-      // Parse stored json or if none return initialValue
-      return item ? JSON.parse(item) : initialValue
-    } catch (error) {
-      // If error also return initialValue
-      console.warn(`Error loading localStorage key "${key}":`, error)
-      return initialValue
-    }
-  })
+  const [storedValue, setStoredValue] = useState<T>(initialValue)
 
-  // Debounced save effect
+  // Read after mount so server and client both start with initialValue (no hydration mismatch).
   useEffect(() => {
-    if (typeof window === 'undefined') {
-      return
+    try {
+      const item = window.localStorage.getItem(key)
+      if (item !== null) setStoredValue(JSON.parse(item))
+    } catch (error) {
+      console.warn(`Error loading localStorage key "${key}":`, error)
     }
+  }, [key])
 
+  useEffect(() => {
     const timeoutId = setTimeout(() => {
       try {
-        // Save state to localStorage
         window.localStorage.setItem(key, JSON.stringify(storedValue))
       } catch (error) {
         console.warn(`Error saving localStorage key "${key}":`, error)
