@@ -1,5 +1,10 @@
 # Performance Improvements Summary
 
+> ⚠️ **OUTDATED — kept for history.** Describes early performance work on the
+> pre-document-based app. Still broadly accurate about the AudioWorklet/Web Worker
+> pipeline, but predates the current architecture. See [CLAUDE.md](CLAUDE.md) and
+> [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
+
 This document summarizes all the performance optimizations implemented to reduce lag and improve the user experience of the live transcription tool.
 
 ## Overview

@@ -1,426 +1,138 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 ## Project Overview
 
-This is a **privacy-focused live audio transcription web app** built with Next.js 16, React 19, TypeScript, and Tailwind CSS v4. All transcription and summarization happens **on-device in the browser** - no data leaves the user's device.
+A **privacy-focused live audio transcription web app** built with Next.js, React, TypeScript, and Tailwind CSS. All transcription and summarization happen **on-device in the browser** — no data leaves the user's device.
 
-### Core Functionality
+### Core functionality
 
-- **On-device transcription** using Whisper via Transformers.js (browser-only, privacy-first)
-- **Near-real-time** transcription in 5-10 second chunks
-- **Seamless text editing** with immediate error correction
-- **Manual speaker assignment** with multiple input methods (keyboard, click, cycle)
-- **Browser-based AI summarization** using Chrome Summarizer API + WebLLM fallback
-- **Session management** via localStorage (save/load transcripts)
-- **Export** to TXT, JSON, and formatted documents
+- **On-device transcription** using Whisper (large-v3-turbo) via Transformers.js + WebGPU
+- **Document-based**: the app is a library of saved transcripts; each document is either a rich-text **editor** document or a speaker-segmented **segments** document. A document's type is chosen at creation and never changes.
+- **Near-real-time** transcription via AudioWorklet VAD chunking
+- **Browser-based AI summarization** (Chrome Summarizer API + WebLLM fallback)
+- **Export** to TXT, JSON, and DOCX
+- **localStorage persistence** for documents
 
-### Primary Language
+### Primary language
 
-Dutch (with English support)
-
-## Development Commands
-
-- `npm run dev` - Start development server on http://localhost:3000
-- `npm run build` - Create production build
-- `npm start` - Run production server
-- `npm run lint` - Run ESLint
+Dutch (`nl`). UI copy is in Dutch.
 
 ## Architecture
 
-### App Router Structure
+### The document model
 
-- Uses Next.js App Router (`app/` directory)
-- Root layout: [app/layout.tsx](app/layout.tsx) - Sets up fonts (Geist Sans & Mono) and global metadata
-- Main page: [app/page.tsx](app/page.tsx) - Two-column layout with controls and transcription display
-- Global styles: [app/globals.css](app/globals.css) - Tailwind CSS v4 with custom theme variables
-- Web Worker: [app/worker.js](app/worker.js) - Whisper transcription processing in background thread
+The app revolves around `TranscriptDocument` (see [lib/types.ts](lib/types.ts)). A document's **`type` (`"editor"` | `"segments"`) is fixed at creation** — there is intentionally **no in-app conversion or mode switching** because the two document types cannot be converted without loss of information.
 
-### Current Component Structure (Phase 1)
+### App shell and routing
 
-```
-components/
-├── ui/                        # shadcn components
-│   ├── button.tsx             # Installed
-│   ├── alert.tsx              # Installed
-│   └── (more to be added)
-└── AudioWaveform.tsx          # 'use client' - Live waveform visualization with WaveSurfer.js
+[app/page.tsx](app/page.tsx) is a thin shell that:
 
-hooks/
-├── useAudioCapture.ts         # Microphone capture with AudioWorklet-based VAD
-└── useWhisperTranscription.ts # Whisper model loading and transcription via Web Worker
+- Loads the Whisper model **once** at app level (so switching documents never reloads the ~1.5GB model).
+- Auto-loads the model **only if it is already in the browser's Cache Storage** (`isModelCached()`); first-time users start the download themselves. No surprise download.
+- Detects WebGPU via `useSyncExternalStore` (SSR-safe, no effect/setState).
+- Routes between two views based on `useDocuments().currentDocument`:
+  - `null` → [components/DocumentLibrary.tsx](components/DocumentLibrary.tsx) (home: create / open / rename / delete)
+  - set → [components/DocumentWorkspace.tsx](components/DocumentWorkspace.tsx) (editing UI for one fixed-type document)
 
-lib/
-├── utils.ts                   # shadcn cn() utility
-└── constants.ts               # Audio processing and Whisper configuration
+### Data flow for transcription
 
-app/
-└── worker.js                  # Web Worker for Whisper transcription
+1. `ControlDock` record toggle → `DocumentWorkspace` `startRecording()` (`useAudioCapture`).
+2. `useAudioCapture` runs VAD in the AudioWorklet ([public/audio-processor.js](public/audio-processor.js)); emits 2–10s audio chunks.
+3. Chunks are queued serially and sent to the Web Worker via `transcribe()`.
+4. [app/whisper-worker.ts](app/whisper-worker.ts) runs Whisper on WebGPU, filters hallucinations, returns text (with a 1-retry-then-reset error policy).
+5. `DocumentWorkspace.handleAudioChunk` routes the text by document type: `editor` → `editorRef.appendText()`; `segments` → append a new `TranscriptSegment`.
+6. Changes flow back up via `onUpdateDocument(patch)` → `useDocuments.updateDocument` → debounced localStorage write.
 
-public/
-└── audio-processor.js         # AudioWorklet processor for VAD (runs in audio thread)
-```
+## Important notes
 
-### Styling System
+### React Compiler enabled (CRITICAL)
 
-- **Tailwind CSS v4** with PostCSS (note: v4 uses different syntax than v3)
-- Custom theme uses CSS variables with OKLCH color space
-- Dark mode via `.dark` class (configured with `@custom-variant dark`)
-- Animations from `tw-animate-css` package
-- Theme tokens for: background, foreground, card, popover, primary, secondary, muted, accent, destructive, border, input, ring, chart colors, and sidebar
-- Custom radius variables: `--radius`, `--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-xl`
+`reactCompiler: true` in [next.config.ts](next.config.ts). **Do NOT add `React.memo()`, `useMemo()`, or `useCallback()` for performance** — the compiler handles memoization. (You'll see plain handler functions in `DocumentWorkspace`; that's intentional.) Manual optimization is only appropriate for algorithmic/data-structure changes, debouncing, or direct DOM/Web-API work (AudioWorklet, ProseMirror transactions) — not React-level memoization.
 
-### shadcn/ui Configuration
+### ⚠️ Webpack, not Turbopack (CRITICAL)
 
-- Config file: [components.json](components.json)
-- Style: "new-york"
-- Components dir: `@/components` (not yet created)
-- UI components dir: `@/components/ui` (not yet created)
-- Utils: `@/lib/utils` (contains `cn()` helper for className merging)
-- Icon library: lucide-react
-- Add components with: `npx shadcn@latest add <component-name>`
+Dev and build use `--webpack`. Transformers.js (v3) has Turbopack compatibility issues in Web Workers (`process.env` undefined). [app/whisper-worker.ts](app/whisper-worker.ts) also includes a `process.env` polyfill. Re-test Turbopack only when Transformers.js supports it (see Transformers.js issue #1026); until then keep `--webpack`.
 
-### TypeScript Configuration
+[next.config.ts](next.config.ts) also aliases `sharp$`/`onnxruntime-node$` to false and strips `node:` prefixes for browser builds.
 
-- Target: ES2017
-- Path alias: `@/*` maps to `./*` (root directory)
-- Strict mode enabled
-- React JSX transform
+### Tailwind CSS v4
 
-### Key Dependencies
+- Theme via `@theme inline` in [app/globals.css](app/globals.css) (no `tailwind.config.js`).
+- Tokens are **OKLCH**, not HSL. Canvas consumers (WaveSurfer) can't use `var(--token)` — resolve to a concrete value with `getComputedStyle` (see `AudioWaveform`).
+- Dark mode via `@custom-variant dark`.
 
-- **next**: 16.0.4
-- **react**: 19.2.0
-- **tailwindcss**: ^4 (major version)
-- **lucide-react**: Icon library (Mic, Square, Loader2)
-- **class-variance-authority**: Component variant management
-- **tailwind-merge + clsx**: Utility for merging Tailwind classes (via `cn()` in [lib/utils.ts](lib/utils.ts))
-- **@xenova/transformers**: 2.17.2 - Whisper transcription in browser
-- **wavesurfer.js**: 7.8.14 - Audio waveform visualization with RecordPlugin
+### shadcn/ui
 
-### Future Dependencies
-
-- **webllm**: Browser-based LLM for summarization fallback (Phase 6)
-- Additional shadcn/ui components as needed per phase
-
-## Important Notes
-
-### ⚠️ React Compiler Enabled (CRITICAL - DO NOT IGNORE)
-
-**IMPORTANT**: This project uses the React 19 compiler (`reactCompiler: true` in [next.config.ts](next.config.ts)).
-
-**What this means**:
-
-- The React compiler automatically handles memoization and optimization
-- **NEVER** add `React.memo()`, `useMemo()`, or `useCallback()` for performance optimization
-- These manual optimizations are **redundant** and can **interfere** with the compiler's automatic optimizations
-- The compiler is smarter than manual memoization and handles re-renders automatically
-
-**When manual optimization IS appropriate**:
-
-- Algorithm-level optimizations (e.g., using better data structures)
-- Reducing state update frequency (e.g., debouncing)
-- Direct DOM/library optimizations (e.g., ProseMirror transactions)
-- Web API optimizations (e.g., AudioWorklet)
-
-**When manual optimization is NOT appropriate**:
-
-- Wrapping components with `React.memo()`
-- Wrapping callbacks with `useCallback()`
-- Wrapping computed values with `useMemo()`
-
-**Summary**: Trust the React compiler. Focus on architectural and algorithmic optimizations, not React-level memoization.
-
-### ⚠️ Webpack vs Turbopack (CRITICAL)
-
-**Current Status**: Using webpack instead of Turbopack due to Transformers.js compatibility issues.
-
-**Issue**: Transformers.js (v2.17.2) has compatibility issues with Next.js 16's default Turbopack bundler, causing `Object.keys(obj)` errors where `obj` (process.env) is undefined in Web Workers.
-
-**Current Solution**:
-
-- Development command uses `--webpack` flag: `npm run dev -- --webpack`
-- Updated [package.json](package.json:6) to use `next dev --webpack` by default
-- Added process.env polyfill in [app/worker.js](app/worker.js:1-4)
-
-**References**:
-
-- [Transformers.js Issue #1026](https://github.com/huggingface/transformers.js/issues/1026) - Reports bugs with Next.js client-side usage
-- [Transformers.js Next.js Tutorial](https://huggingface.co/docs/transformers.js/en/tutorials/next) - Official integration guide
-
-**TODO - Future Migration to Turbopack**:
-When Transformers.js adds Turbopack support (check issue #1026 for updates):
-
-1. Test with Turbopack by removing `--webpack` flag
-2. Remove process.env polyfill from worker.js if no longer needed
-3. Update package.json dev script to use default `next dev`
-4. Remove this warning section
-
-**Monitoring**: Check Transformers.js releases and issue #1026 for Turbopack compatibility updates.
-
-### Tailwind CSS v4 Differences
-
-- Uses `@theme inline` for theme configuration instead of `tailwind.config.js`
-- Theme tokens defined as CSS variables in [globals.css](app/globals.css)
-- Custom variants use `@custom-variant` syntax
-
-### Font Configuration
-
-- Geist Sans and Geist Mono loaded via `next/font/google`
-- Font variables applied to body: `--font-geist-sans` and `--font-geist-mono`
+- Config: [components.json](components.json) (style "new-york", icons lucide-react). Add components with `npx shadcn@latest add <name>`.
 
 ### ESLint
 
-- Uses flat config format (eslint.config.mjs)
-- Next.js core-web-vitals and TypeScript configs applied
-- Ignores: `.next/`, `out/`, `build/`, `next-env.d.ts`
+- Flat config ([eslint.config.mjs](eslint.config.mjs)), Next core-web-vitals + TypeScript.
+- The `react-hooks` rule set flags **synchronous `setState` inside an effect** as an error. Prefer `useSyncExternalStore` / lazy init for capability detection (see `useWebGPUSupported` in page.tsx).
 
-### Next.js Configuration
-
-When adding Transformers.js, update [next.config.ts](next.config.ts):
+## Data models
 
 ```typescript
-webpack: (config) => {
-  config.resolve.alias = {
-    ...config.resolve.alias,
-    sharp$: false,
-    "onnxruntime-node$": false,
-  }
-  return config
+type DocumentType = "editor" | "segments"
+
+interface TranscriptDocument {
+  id: string
+  name: string
+  type: DocumentType // fixed at creation
+  createdAt: number
+  updatedAt: number
+  editorContent: JSONContent | null // used when type === "editor" (TipTap JSON)
+  segments: TranscriptSegment[] // used when type === "segments"
+  speakers: Speaker[] // per-document; used when type === "segments"
 }
-```
 
-## Data Models
-
-### Core Types
-
-```typescript
-type TranscriptSegment = {
+interface TranscriptSegment {
   id: string
   text: string
-  speaker: number | null // null = unassigned
-  timestamp: number // seconds from start
-  isNew: boolean // for visual indication
-  createdAt: number // for animation timing
+  speaker: number | null // speaker id, null = unassigned
+  timestamp: number // absolute (Date.now())
+  isEdited: boolean
+  createdAt: number
 }
 
-type Speaker = {
+interface Speaker {
   id: number
-  name: string // "Speaker 1" or custom name like "Alice"
-  color: string // for visual coding (#3B82F6, #10B981, etc.)
-}
-
-type TranscriptSession = {
-  id: string
-  segments: TranscriptSegment[]
-  speakers: Speaker[]
-  createdAt: Date
-  duration: number
-  summary?: string // AI-generated summary
+  name: string
+  color: string // generated via getSpeakerColor() (golden-angle HSL→hex)
 }
 ```
 
-### Speaker Color Palette
+### localStorage keys
 
-```
-Speaker 1: Blue (#3B82F6)
-Speaker 2: Green (#10B981)
-Speaker 3: Orange (#F59E0B)
-Speaker 4: Purple (#8B5CF6)
-Speaker 5: Pink (#EC4899)
-Speaker 6+: Generate from palette
-```
+- `ltt-documents` — the full document collection (content included; rewritten debounced on edits)
+- `ltt-current-doc` — id of the open document (or null)
+- `ltt-migrated-v1` — one-time migration guard
+- Legacy keys `ltt-segments` / `ltt-editor` / `ltt-speakers` are migrated into documents on first run by `useDocuments`, then left in place.
 
-## Key Features & Patterns
+## Key features & patterns
 
-### Whisper Transcription (Phase 1 - Implemented)
+### Model loading (non-blocking)
 
-- **Model**: `whisper-base` (74MB) - good balance for Dutch
-- **Language**: Dutch (`nl`) by default
-- **Sample Rate**: 16kHz
-- **Processing**: AudioWorklet-based VAD chunking (3-30 second audio chunks)
-  - **AudioWorklet**: [public/audio-processor.js](public/audio-processor.js) - VAD runs in separate audio thread
-  - Speech threshold: 0.02 RMS
-  - Silence duration: 500ms before chunk boundary (reduced from 1500ms)
-  - Min chunk: 3000ms, Max chunk: 30000ms
-  - Buffer size limit: 10MB with automatic chunk send
-- **Performance**:
-  - Web Worker keeps UI responsive during transcription
-  - AudioWorklet prevents blocking main thread
-  - AudioContext kept warm (suspend instead of close) for faster subsequent recordings
-  - Optimistic UI updates for instant button feedback
-- **Caching**: Models cached in browser IndexedDB via transformers.js
-- **Queue Management**: Serial processing of audio chunks to prevent overlap
+- Model: `onnx-community/whisper-large-v3-turbo` (~1.5GB; encoder fp16, decoder q4; WebGPU). Cached in browser IndexedDB/Cache Storage by Transformers.js.
+- The app is **usable while the model downloads** — only recording is gated on it. Status + download live in the `ControlDock`.
+- Warmup inference runs once after load to compile shaders.
 
-### Live Waveform Visualization (Phase 1 - Implemented)
+### Whisper transcription (worker)
 
-- **Library**: WaveSurfer.js v7.8 with RecordPlugin
-- **Style**: Bar-style visualization (barWidth: 10, barGap: 5, barRadius: 10)
-- **Behavior**:
-  - Baseline visible immediately on page load (before recording starts)
-  - Scrolling waveform during recording
-  - Pauses (freezes) when recording stops
-  - Resumes when recording restarts
-- **Integration**: Visualizes the same MediaStream used for transcription (no duplicate mic access)
+- [app/whisper-worker.ts](app/whisper-worker.ts): singleton pipeline (`AutoTokenizer`/`AutoProcessor`/`WhisperForConditionalGeneration`), language `nl`.
+- Error policy: **retry a chunk once**, only resetting the whole model after repeated failure (a reset forces a full reload).
+- Hallucination filtering in both the worker and `DocumentWorkspace.handleAudioChunk`.
+- The pipeline's `tokenizer`/`processor`/`model` statics are typed `any` (with eslint-disable) — Transformers.js v3 union return types are awkward to type; runtime is correct.
 
-### Speaker Assignment (Multiple Methods)
+### AudioWorklet VAD
 
-1. **Keyboard shortcuts** (primary): Press `1-9` to assign speaker to focused segment
-2. **Speaker bar click**: Click speaker badge in persistent top bar
-3. **Click to cycle**: Click speaker badge on segment itself (`? → 1 → 2 → 3 → 1...`)
+- [public/audio-processor.js](public/audio-processor.js) runs VAD off the main thread. Tunables in [lib/constants.ts](lib/constants.ts): `SPEECH_THRESHOLD` 0.04, `SILENCE_DURATION_MS` 1000, min/max chunk 2000/10000ms, 16kHz, 10MB buffer cap.
+- AudioContext is kept warm (suspended, not closed) between recordings.
 
-### Smart UX Patterns
+### Segments editing
 
-- **Conditional auto-focus**: New segments only steal focus if no text field currently focused
-- **Smart defaults**: New segments inherit last assigned speaker
-- **Navigation**: `Tab` jumps to next unassigned segment, `Shift+Tab` to previous, `↑/↓` for adjacent segments
-- **Visual indicators**: "New" pulse animation on unassigned segments
-- **Auto-save**: Changes debounced and saved to localStorage
+Segment documents support: per-segment **speaker dropdown**, **split** (Ctrl/Cmd+Enter at cursor), **merge** with next, **delete** (confirm), and inline `contentEditable` text. There are **no** `1-9` / `Tab` keyboard shortcuts — speaker assignment is dropdown-only.
 
-### Browser-Based Summarization
+### Summarization
 
-- **Primary**: Chrome Summarizer API (built-in Gemini Nano) for Chrome 128+
-- **Fallback**: WebLLM with small models (Phi-2, Llama 3.2 1B) for other browsers
-- **Detection**: Check for `self.ai.summarizer` or `navigator.gpu` availability
-- **Types**: key-points, tldr, teaser, headline
-- **Privacy**: All processing happens locally, zero setup required
-
-## Implementation Phases
-
-See [PROJECT.md](PROJECT.md) for detailed phase breakdown. Summary:
-
-### Phase 1: Core Transcription ✅ COMPLETED
-
-- ✅ Next.js setup with shadcn/ui (`button`, `alert`)
-- ✅ Install `@xenova/transformers` and `wavesurfer.js`
-- ✅ Implement Whisper model loading with progress UI
-- ✅ Capture mic audio with Voice Activity Detection (VAD)
-- ✅ Process through Whisper in Web Worker → display text in real-time
-- ✅ Live waveform visualization with pause/resume functionality
-- ✅ Two-column UI layout (controls sidebar + transcription area)
-- ✅ Verify Dutch transcription quality
-
-**Status**: Core transcription working with live audio visualization and real-time transcription display
-
-**Key Implementation Details**:
-
-- **Audio Processing**: VAD-based chunking (1-10 second chunks) using ScriptProcessorNode
-- **Transcription**: Whisper-base model via Transformers.js in Web Worker
-- **Waveform**: WaveSurfer.js RecordPlugin with bar-style visualization and proper pause/resume
-- **UI Layout**: 320px sidebar with controls and waveform, full-width transcription area
-- **Language**: Dutch (nl) with 16kHz sample rate
-
-### Phase 2: Basic Segment Display
-
-- Add `input`, `textarea`, `badge`, `scroll-area` components
-- Create TranscriptSegment component
-- Display transcriptions with timestamps
-- Make text editable
-
-### Phase 3: Speaker Assignment
-
-- Add `dialog`, `tooltip` components
-- Implement speaker field and SpeakerBar
-- Keyboard shortcuts with tooltips
-- Speaker colors/borders
-- Speaker management dialog
-
-### Phase 4: Smart UX
-
-- Smart focus logic
-- "New" segment indicators
-- Tab navigation to unassigned segments
-- Smart speaker defaults
-- Speaker rename
-
-### Phase 5: Persistence & Export
-
-- localStorage auto-save
-- Load previous sessions
-- Export to TXT/JSON/DOCX
-- Export menu with `dropdown-menu`
-
-### Phase 6: Browser-Based Summarization
-
-- Detect Chrome API vs WebLLM
-- Implement both summarization methods
-- UI for summary generation
-- Handle errors gracefully
-
-## Privacy & Security
-
-All processing happens **on-device**:
-
-- ✅ Transcription via browser-based Whisper
-- ✅ Summarization via Chrome API or WebLLM
-- ✅ No external API calls
-- ✅ No tracking
-- ✅ Works offline after initial model download
-- ✅ Data stored in localStorage (never transmitted)
-
-## Browser Requirements
-
-- **Minimum**: Modern browser with Web Audio API
-- **Optimal**: Chrome/Edge/Safari with WebGPU support
-- **Chrome Summarizer**: Chrome 128+ on Windows/macOS/Linux
-- **WebLLM**: Any browser with WebGPU
-- **Hardware**: 8GB+ RAM (16GB recommended), GPU with 4GB+ VRAM for best performance
-
-## Performance Considerations
-
-- Use **Web Workers** for Whisper processing (non-blocking UI)
-- Use **Web Workers** for WebLLM summarization
-- Debounce text edits before saving
-- Virtualize segment list if >100 segments
-- Lazy load audio processing
-
-## Keyboard Shortcuts
-
-- `1-9`: Assign speaker to focused segment
-- `Tab`: Next unassigned segment
-- `Shift+Tab`: Previous unassigned segment
-- `↑/↓`: Navigate segments
-- `Cmd/Ctrl+Z`: Undo
-- `Cmd/Ctrl+S`: Save (auto-save active)
-
-## Technical Debt & Future Improvements
-
-### TypeScript Type Safety
-
-**Issue**: Transformers.js v3 model instances use `any` type with eslint-disable comments in [app/whisper-worker.ts](app/whisper-worker.ts:23-28)
-
-**Why**: The @huggingface/transformers library has complex return types with unions (e.g., `ModelOutput | Tensor`) that are difficult to type correctly without causing build errors. The runtime behavior is correct.
-
-**Affected Code**:
-
-```typescript
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-static tokenizer: any = null;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-static processor: any = null;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-static model: any = null;
-```
-
-**Future Fix Options**:
-
-1. Wait for @huggingface/transformers to provide better TypeScript definitions
-2. Create custom type definitions that properly handle the union types
-3. Use type assertions with narrowing guards instead of `any`
-
-**Priority**: Low - Code works correctly at runtime, types are only for development-time safety
-
-**Other Type Safety**:
-
-- ✅ Error handling uses proper `instanceof Error` checks
-- ✅ Callbacks use proper `ProgressCallback` type
-- ✅ Function parameters use optional `?` instead of nullable defaults
-
-## Reference Documentation
-
-- [PROJECT.md](PROJECT.md) - Complete project specification with detailed requirements
-- [Transformers.js Docs](https://huggingface.co/docs/transformers.js)
-- [shadcn/ui Components](https://ui.shadcn.com)
-- [WebLLM GitHub](https://github.com/mlc-ai/web-llm)
-- [Chrome Summarizer API](https://developer.chrome.com/docs/ai/summarizer-api)
+[lib/summarization.ts](lib/summarization.ts): tries Chrome Summarizer API, falls back to WebLLM (`Llama-3.2-1B`). Note: the Chrome path uses an **older `window.ai.summarizer` API shape** and may not work on current Chrome — the WebLLM fallback is the reliable path. Modernizing this is an open task.

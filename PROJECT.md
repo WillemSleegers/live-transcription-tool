@@ -1,5 +1,10 @@
 # Project Brief: Privacy-Focused Live Transcription Web App
 
+> ⚠️ **OUTDATED — original spec, kept for history.** The app has since moved to a
+> document-based architecture (large-v3-turbo model, fixed-type documents, control
+> dock). For current architecture see [CLAUDE.md](CLAUDE.md); for the roadmap and
+> known gaps see [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
+
 ## Overview
 
 Build a privacy-focused web application for live audio transcription with seamless editing and speaker labeling. All transcription happens **on-device in the browser** using Whisper via Transformers.js. No data leaves the user's device.

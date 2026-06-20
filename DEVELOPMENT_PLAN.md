@@ -128,7 +128,9 @@ at creation, which dissolves the forking problem at the root.
 - [x] **D1.** Multi-document management — delivered as Phase E (below).
 - [ ] **D2.** Tests for pure logic: export, speaker color, hallucination filters,
       VAD constant math, document migration.
-- [ ] **D3.** Rewrite `CLAUDE.md` / `TODO.md` / `PROJECT.md` to match reality.
+- [x] **D3.** Docs synced (2026-06-20): `CLAUDE.md` rewritten to the document-based
+      architecture; `TODO.md` / `PROJECT.md` / `PERFORMANCE_IMPROVEMENTS.md` marked
+      outdated with pointers to the current docs.
 
 ### Phase E — Document-based system ✅ DONE (2026-06-19)
 Pivot: instead of one session that toggles between editor/segments, the app is

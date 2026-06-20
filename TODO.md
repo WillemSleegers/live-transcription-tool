@@ -1,3 +1,8 @@
+> ⚠️ **OUTDATED — kept for history only.** This file predates the document-based
+> rewrite and describes a single-session, `whisper-base` app that no longer exists.
+> For the current roadmap and known gaps see [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md);
+> for architecture see [CLAUDE.md](CLAUDE.md).
+
 # Live Transcription Tool - TODO List
 
 **Last Updated:** 2025-11-26
