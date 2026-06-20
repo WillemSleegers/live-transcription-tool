@@ -1,6 +1,13 @@
 "use client"
 
-import { Mic, Square, Download, Loader2, AlertTriangle, CheckCircle2 } from "lucide-react"
+import {
+  Mic,
+  Square,
+  Download,
+  Loader2,
+  AlertTriangle,
+  CheckCircle2,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { AudioWaveform } from "@/components/AudioWaveform"
 import { formatDuration } from "@/lib/utils"
@@ -54,7 +61,7 @@ export function ControlDock({
 
   return (
     <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 px-4">
-      <div className="flex items-center gap-3 rounded-full border bg-card/95 px-3 py-2 shadow-lg backdrop-blur">
+      <div className="flex gap-3 rounded-full border bg-card/95 px-3 py-2 shadow-lg backdrop-blur">
         {/* Shared slot: live waveform while recording, model status otherwise */}
         <div className="flex h-9 w-[210px] items-center justify-center">
           {isRecording ? (
@@ -66,6 +73,11 @@ export function ControlDock({
                 barWidth={4}
                 barGap={2}
               />
+              {isRecording && (
+                <span className="w-10 text-right font-mono text-sm tabular-nums text-muted-foreground">
+                  {formatDuration(recordingElapsedMs)}
+                </span>
+              )}
             </div>
           ) : !isWebGPUSupported ? (
             <span
@@ -83,7 +95,9 @@ export function ControlDock({
           ) : isModelLoading ? (
             <span className="flex items-center gap-2 px-2 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-              <span className="tabular-nums">Model laden… {loadingProgress}%</span>
+              <span className="tabular-nums">
+                Model laden… {loadingProgress}%
+              </span>
             </span>
           ) : (
             <Button
@@ -103,11 +117,6 @@ export function ControlDock({
 
         {/* Record toggle — fixed-width slot (timer + button) */}
         <div className="flex w-[200px] items-center justify-center gap-2">
-          {isRecording && (
-            <span className="w-10 text-right font-mono text-sm tabular-nums text-muted-foreground">
-              {formatDuration(recordingElapsedMs)}
-            </span>
-          )}
           <Button
             onClick={onToggleRecord}
             size="lg"

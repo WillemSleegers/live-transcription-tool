@@ -51,14 +51,14 @@ export function AudioWaveform({
 
     // Load empty audio to show baseline - simple approach
     const silentAudio = new Float32Array(16000) // 1 second at 16kHz, all zeros
-    wavesurfer.load('', [silentAudio], 16000)
+    wavesurfer.load("", [silentAudio], 16000)
 
     // Create and register the record plugin
     const record = wavesurfer.registerPlugin(
       RecordPlugin.create({
         scrollingWaveform: true,
         renderRecordedAudio: false,
-      })
+      }),
     )
     recordPluginRef.current = record
 
@@ -94,7 +94,7 @@ export function AudioWaveform({
   }, [mediaStream, isRecording])
 
   return (
-    <div className="relative w-full overflow-hidden">
+    <div className="relative w-full mx-2">
       <div ref={containerRef} className="w-full" />
     </div>
   )
