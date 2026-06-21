@@ -1,7 +1,13 @@
 "use client"
 
 import { useState, useRef, useEffect } from "react"
-import { MoreVertical, Sparkles, Settings, ChevronLeft } from "lucide-react"
+import {
+  MoreVertical,
+  Sparkles,
+  Settings,
+  ChevronLeft,
+  Home,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
@@ -10,9 +16,22 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuItem,
+  SidebarMenuButton,
+  SidebarProvider,
+  SidebarInset,
+} from "@/components/ui/sidebar"
 import { useAudioCapture } from "@/hooks/useAudioCapture"
 import { useSummarize } from "@/hooks/useSummarize"
-import { TranscriptEditor, TranscriptEditorHandle } from "@/components/TranscriptEditor"
+import {
+  TranscriptEditor,
+  TranscriptEditorHandle,
+} from "@/components/TranscriptEditor"
 import { SegmentList } from "@/components/SegmentList"
 import { SpeakerManagement } from "@/components/SpeakerManagement"
 import { ControlDock } from "@/components/ControlDock"
@@ -20,9 +39,18 @@ import { EditorToolbar } from "@/components/EditorToolbar"
 import { PromptDialog, SummaryDialog } from "@/components/SummaryDialog"
 import { SettingsDialog } from "@/components/SettingsDialog"
 import { getSpeakerColor } from "@/lib/constants"
-import { exportToTxt, exportToDocx, exportToJson, downloadFile } from "@/lib/export"
+import {
+  exportToTxt,
+  exportToDocx,
+  exportToJson,
+  downloadFile,
+} from "@/lib/export"
 import { getEditorWordCount } from "@/lib/utils"
-import type { TranscriptDocument, TranscriptSegment, Speaker } from "@/lib/types"
+import type {
+  TranscriptDocument,
+  TranscriptSegment,
+  Speaker,
+} from "@/lib/types"
 import type { JSONContent } from "@tiptap/react"
 
 type Updater<T> = T | ((prev: T) => T)
@@ -39,10 +67,15 @@ interface DocumentWorkspaceProps {
   onDownloadModel: () => void
 }
 
-const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+const DOCX_MIME =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 const HALLUCINATION_PATTERNS = [
-  /\[muziek\]/gi, /\[music\]/gi, /\[applaus\]/gi, /\[laughter\]/gi, /\[gelach\]/gi,
+  /\[muziek\]/gi,
+  /\[music\]/gi,
+  /\[applaus\]/gi,
+  /\[laughter\]/gi,
+  /\[gelach\]/gi,
 ]
 
 function filterHallucinations(text: string): string {
@@ -69,17 +102,20 @@ export function DocumentWorkspace({
   // editing handlers below stay simple.
   const setSegments = (u: Updater<TranscriptSegment[]>) =>
     onUpdateDocument({
-      segments: typeof u === "function"
-        ? (u as (p: TranscriptSegment[]) => TranscriptSegment[])(doc.segments)
-        : u,
+      segments:
+        typeof u === "function"
+          ? (u as (p: TranscriptSegment[]) => TranscriptSegment[])(doc.segments)
+          : u,
     })
   const setSpeakers = (u: Updater<Speaker[]>) =>
     onUpdateDocument({
-      speakers: typeof u === "function"
-        ? (u as (p: Speaker[]) => Speaker[])(doc.speakers)
-        : u,
+      speakers:
+        typeof u === "function"
+          ? (u as (p: Speaker[]) => Speaker[])(doc.speakers)
+          : u,
     })
-  const setEditorContent = (content: JSONContent) => onUpdateDocument({ editorContent: content })
+  const setEditorContent = (content: JSONContent) =>
+    onUpdateDocument({ editorContent: content })
 
   const [recordingElapsedMs, setRecordingElapsedMs] = useState(0)
   const [showSettingsDialog, setShowSettingsDialog] = useState(false)
@@ -87,20 +123,33 @@ export function DocumentWorkspace({
   const recordingStartTimeRef = useRef<number>(0)
 
   const summarize = useSummarize({ isEditor, editorRef, segments, speakers })
-  const { isRecording, error: audioError, mediaStream, startRecording, stopRecording } = useAudioCapture()
+  const {
+    isRecording,
+    error: audioError,
+    mediaStream,
+    startRecording,
+    stopRecording,
+  } = useAudioCapture()
 
   // Tick the recording timer once per second while recording
   useEffect(() => {
     if (!isRecording) return
     const start = recordingStartTimeRef.current || Date.now()
     setRecordingElapsedMs(Date.now() - start)
-    const id = setInterval(() => setRecordingElapsedMs(Date.now() - start), 1000)
+    const id = setInterval(
+      () => setRecordingElapsedMs(Date.now() - start),
+      1000,
+    )
     return () => clearInterval(id)
   }, [isRecording])
 
   // Segment handlers
   const handleUpdateSegment = (id: string, text: string) => {
-    setSegments((prev) => prev.map((seg) => (seg.id === id ? { ...seg, text, isEdited: true } : seg)))
+    setSegments((prev) =>
+      prev.map((seg) =>
+        seg.id === id ? { ...seg, text, isEdited: true } : seg,
+      ),
+    )
   }
 
   const handleDeleteSegment = (id: string) => {
@@ -113,7 +162,11 @@ export function DocumentWorkspace({
       if (index === -1 || index === prev.length - 1) return prev
       const current = prev[index]
       const next = prev[index + 1]
-      const merged: TranscriptSegment = { ...current, text: `${current.text} ${next.text}`, isEdited: true }
+      const merged: TranscriptSegment = {
+        ...current,
+        text: `${current.text} ${next.text}`,
+        isEdited: true,
+      }
       return [...prev.slice(0, index), merged, ...prev.slice(index + 2)]
     })
   }
@@ -127,7 +180,11 @@ export function DocumentWorkspace({
       const textAfter = segment.text.slice(cursorPosition).trim()
       if (!textBefore || !textAfter) return prev
       const now = Date.now()
-      const firstSegment: TranscriptSegment = { ...segment, text: textBefore, isEdited: true }
+      const firstSegment: TranscriptSegment = {
+        ...segment,
+        text: textBefore,
+        isEdited: true,
+      }
       const secondSegment: TranscriptSegment = {
         id: `segment-${now}-${Math.random()}`,
         text: textAfter,
@@ -136,24 +193,38 @@ export function DocumentWorkspace({
         isEdited: false,
         createdAt: now,
       }
-      return [...prev.slice(0, index), firstSegment, secondSegment, ...prev.slice(index + 1)]
+      return [
+        ...prev.slice(0, index),
+        firstSegment,
+        secondSegment,
+        ...prev.slice(index + 1),
+      ]
     })
   }
 
   const handleSpeakerChange = (id: string, speaker: number | null) => {
-    setSegments((prev) => prev.map((seg) => (seg.id === id ? { ...seg, speaker } : seg)))
+    setSegments((prev) =>
+      prev.map((seg) => (seg.id === id ? { ...seg, speaker } : seg)),
+    )
   }
 
   // Speaker handlers
   const handleAddSpeaker = (name: string) => {
-    const newId = speakers.length > 0 ? Math.max(...speakers.map((s) => s.id)) + 1 : 1
-    const newSpeaker: Speaker = { id: newId, name: name || `Speaker ${newId}`, color: getSpeakerColor(newId - 1) }
+    const newId =
+      speakers.length > 0 ? Math.max(...speakers.map((s) => s.id)) + 1 : 1
+    const newSpeaker: Speaker = {
+      id: newId,
+      name: name || `Speaker ${newId}`,
+      color: getSpeakerColor(newId - 1),
+    }
     setSpeakers((prev) => [...prev, newSpeaker])
   }
 
   const handleRemoveSpeaker = (id: number) => {
     setSpeakers((prev) => prev.filter((s) => s.id !== id))
-    setSegments((prev) => prev.map((seg) => (seg.speaker === id ? { ...seg, speaker: null } : seg)))
+    setSegments((prev) =>
+      prev.map((seg) => (seg.speaker === id ? { ...seg, speaker: null } : seg)),
+    )
   }
 
   const handleRenameSpeaker = (id: number, name: string) => {
@@ -162,7 +233,9 @@ export function DocumentWorkspace({
 
   // Export handlers
   function exportFilename(ext: string): string {
-    const safe = doc.name.replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "") || "transcriptie"
+    const safe =
+      doc.name.replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "") ||
+      "transcriptie"
     return `${safe}.${ext}`
   }
 
@@ -176,18 +249,26 @@ export function DocumentWorkspace({
   const handleExportDocx = async () => {
     const editorSegment: TranscriptSegment = {
       id: "editor-content",
-      text: editorRef.current?.getEditor()?.getText() || "Geen tekst beschikbaar",
+      text:
+        editorRef.current?.getEditor()?.getText() || "Geen tekst beschikbaar",
       speaker: null,
       timestamp: Date.now(),
       isEdited: false,
       createdAt: Date.now(),
     }
-    const blob = await exportToDocx(isEditor ? [editorSegment] : segments, speakers)
+    const blob = await exportToDocx(
+      isEditor ? [editorSegment] : segments,
+      speakers,
+    )
     downloadFile(blob, exportFilename("docx"), DOCX_MIME)
   }
 
   const handleExportJson = () => {
-    downloadFile(exportToJson(segments, speakers), exportFilename("json"), "application/json")
+    downloadFile(
+      exportToJson(segments, speakers),
+      exportFilename("json"),
+      "application/json",
+    )
   }
 
   // Recording + transcription
@@ -203,14 +284,17 @@ export function DocumentWorkspace({
       if (isEditor) {
         editorRef.current?.appendText(filtered, elapsedMs)
       } else {
-        setSegments((prev) => [...prev, {
-          id: `segment-${now}-${Math.random()}`,
-          text: filtered,
-          speaker: null,
-          timestamp: now,
-          isEdited: false,
-          createdAt: now,
-        }])
+        setSegments((prev) => [
+          ...prev,
+          {
+            id: `segment-${now}-${Math.random()}`,
+            text: filtered,
+            speaker: null,
+            timestamp: now,
+            isEdited: false,
+            createdAt: now,
+          },
+        ])
       }
     } catch (err) {
       console.error("Transcription error:", err)
@@ -240,14 +324,17 @@ export function DocumentWorkspace({
       editorRef.current?.appendText(demoTexts.join(" "), 0)
     } else {
       const now = Date.now()
-      setSegments((prev) => [...prev, ...demoTexts.map((text, index) => ({
-        id: `demo-${now}-${index}`,
-        text,
-        speaker: null,
-        timestamp: now + index * 1000,
-        isEdited: false,
-        createdAt: now + index * 1000,
-      }))])
+      setSegments((prev) => [
+        ...prev,
+        ...demoTexts.map((text, index) => ({
+          id: `demo-${now}-${index}`,
+          text,
+          speaker: null,
+          timestamp: now + index * 1000,
+          isEdited: false,
+          createdAt: now + index * 1000,
+        })),
+      ])
     }
   }
 
@@ -257,6 +344,104 @@ export function DocumentWorkspace({
         return `${w} ${w === 1 ? "woord" : "woorden"}`
       })()
     : `${segments.length} ${segments.length === 1 ? "segment" : "segmenten"}`
+
+  const controlDockProps = {
+    isModelLoaded,
+    isModelLoading,
+    loadingProgress,
+    isWebGPUSupported,
+    onDownloadModel,
+    isRecording,
+    recordingElapsedMs,
+    mediaStream,
+    onToggleRecord: handleToggleRecord,
+    canRecord: true as const,
+  }
+
+  const modals = (
+    <>
+      <PromptDialog
+        open={summarize.showPromptDialog}
+        onOpenChange={summarize.setShowPromptDialog}
+        customPrompt={summarize.customPrompt}
+        onChangePrompt={summarize.setCustomPrompt}
+        onSubmit={() => summarize.handleSummarize(true)}
+      />
+      <SummaryDialog
+        open={summarize.showSummaryDialog}
+        onOpenChange={summarize.setShowSummaryDialog}
+        isSummarizing={summarize.isSummarizing}
+        summarizationProgress={summarize.summarizationProgress}
+        summarizationStatus={summarize.summarizationStatus}
+        summarizationMethod={summarize.summarizationMethod}
+        summary={summarize.summary}
+      />
+      <SettingsDialog
+        open={showSettingsDialog}
+        onOpenChange={setShowSettingsDialog}
+        onAddDemoText={handleAddDemoText}
+      />
+    </>
+  )
+
+  if (isEditor) {
+    return (
+      <>
+        {audioError && (
+          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-full max-w-md px-4">
+            <Alert variant="destructive">
+              <AlertDescription>{audioError}</AlertDescription>
+            </Alert>
+          </div>
+        )}
+        <SidebarProvider className="h-screen overflow-hidden">
+          <Sidebar collapsible="none">
+            <SidebarHeader>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    onClick={onClose}
+                    title="Naar overzicht"
+                    size="lg"
+                  >
+                    <Home />
+                    <span className="truncate font-medium">{doc.name}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarHeader>
+            <ControlDock {...controlDockProps} sidebar />
+            <SidebarContent>
+              <EditorToolbar
+                editorRef={editorRef}
+                onSummarize={() => summarize.handleSummarize(false)}
+                onSummarizeWithPrompt={() =>
+                  summarize.setShowPromptDialog(true)
+                }
+                isSummarizing={summarize.isSummarizing}
+                onSettings={() => setShowSettingsDialog(true)}
+                onExportTxt={handleExportTxt}
+                onExportDocx={handleExportDocx}
+                onExportJson={handleExportJson}
+              />
+            </SidebarContent>
+          </Sidebar>
+          <SidebarInset className="overflow-y-auto bg-muted/40">
+            <div className="min-h-full px-8">
+              <div className="h-full mx-auto bg-background shadow-md rounded-sm px-14 py-12">
+                <TranscriptEditor
+                  ref={editorRef}
+                  initialContent={editorContent ?? ""}
+                  onUpdate={setEditorContent}
+                />
+              </div>
+            </div>
+          </SidebarInset>
+        </SidebarProvider>
+        {modals}
+      </>
+    )
+  }
 
   return (
     <div className="flex h-screen bg-background">
@@ -268,7 +453,7 @@ export function DocumentWorkspace({
         </div>
       )}
 
-      {/* Narrow back navigation column */}
+      {/* Narrow back navigation column — segments */}
       <div className="w-12 shrink-0 bg-card flex flex-col items-center pt-3">
         <Button
           variant="ghost"
@@ -281,135 +466,98 @@ export function DocumentWorkspace({
       </div>
 
       <div className="flex flex-1 min-w-0 overflow-hidden">
-        {/* Main column */}
         <main className="flex-1 min-w-0 overflow-y-auto pb-24">
           <div className="max-w-4xl mx-auto px-6">
             <div className="py-3 flex items-center justify-between gap-4">
-              <h1 className="text-lg font-semibold truncate min-w-0" title={doc.name}>
+              <h1
+                className="text-lg font-semibold truncate min-w-0"
+                title={doc.name}
+              >
                 {doc.name}
               </h1>
-              <span className="text-sm text-muted-foreground tabular-nums shrink-0">{countLabel}</span>
+              <span className="text-sm text-muted-foreground tabular-nums shrink-0">
+                {countLabel}
+              </span>
             </div>
             <div className="py-6 space-y-4">
-              {isEditor ? (
-                <TranscriptEditor
-                  ref={editorRef}
-                  initialContent={editorContent ?? ""}
-                  onUpdate={setEditorContent}
-                />
-              ) : (
-                <SegmentList
-                  segments={segments}
-                  speakers={speakers}
-                  onUpdateSegment={handleUpdateSegment}
-                  onDeleteSegment={handleDeleteSegment}
-                  onMergeSegment={handleMergeSegment}
-                  onSplitSegment={handleSplitSegment}
-                  onSpeakerChange={handleSpeakerChange}
-                />
-              )}
+              <SegmentList
+                segments={segments}
+                speakers={speakers}
+                onUpdateSegment={handleUpdateSegment}
+                onDeleteSegment={handleDeleteSegment}
+                onMergeSegment={handleMergeSegment}
+                onSplitSegment={handleSplitSegment}
+                onSpeakerChange={handleSpeakerChange}
+              />
             </div>
           </div>
         </main>
 
-        {/* Right column - Editor toolbar or Speaker management */}
-        {isEditor ? (
-          <EditorToolbar
-            editorRef={editorRef}
-            onSummarize={() => summarize.handleSummarize(false)}
-            onSummarizeWithPrompt={() => summarize.setShowPromptDialog(true)}
-            isSummarizing={summarize.isSummarizing}
-            onSettings={() => setShowSettingsDialog(true)}
-            onExportTxt={handleExportTxt}
-            onExportDocx={handleExportDocx}
-            onExportJson={handleExportJson}
-          />
-        ) : (
-          <aside className="w-64 shrink-0 bg-card pt-3 px-6 pb-6 overflow-y-auto space-y-6">
-            <div className="flex justify-end gap-3">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon">
-                    <MoreVertical className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
-                  <DropdownMenuItem onClick={handleExportTxt}>Exporteer als TXT</DropdownMenuItem>
-                  <DropdownMenuItem onClick={handleExportDocx}>Exporteer als DOCX</DropdownMenuItem>
-                  <DropdownMenuItem onClick={handleExportJson}>Exporteer als JSON</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <Button variant="ghost" size="icon" onClick={() => setShowSettingsDialog(true)} title="Instellingen">
-                <Settings className="h-4 w-4" />
-              </Button>
-            </div>
+        <aside className="w-64 shrink-0 bg-card pt-3 px-6 pb-6 overflow-y-auto space-y-6">
+          <div className="flex justify-end gap-3">
             <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full justify-start"
-                    disabled={summarize.isSummarizing || segments.length === 0}
-                  >
-                    <Sparkles className="h-4 w-4 mr-2" />
-                    {summarize.isSummarizing ? "Samenvatten..." : "Samenvatten"}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-48">
-                  <DropdownMenuItem onClick={() => summarize.handleSummarize(false)}>
-                    Standaard samenvatting
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => summarize.setShowPromptDialog(true)}>
-                    Custom prompt
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            <SpeakerManagement
-              speakers={speakers}
-              onAddSpeaker={handleAddSpeaker}
-              onRemoveSpeaker={handleRemoveSpeaker}
-              onRenameSpeaker={handleRenameSpeaker}
-            />
-          </aside>
-        )}
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon">
+                  <MoreVertical className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem onClick={handleExportTxt}>
+                  Exporteer als TXT
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handleExportDocx}>
+                  Exporteer als DOCX
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handleExportJson}>
+                  Exporteer als JSON
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setShowSettingsDialog(true)}
+              title="Instellingen"
+            >
+              <Settings className="h-4 w-4" />
+            </Button>
+          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full justify-start"
+                disabled={summarize.isSummarizing || segments.length === 0}
+              >
+                <Sparkles className="h-4 w-4 mr-2" />
+                {summarize.isSummarizing ? "Samenvatten..." : "Samenvatten"}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-48">
+              <DropdownMenuItem
+                onClick={() => summarize.handleSummarize(false)}
+              >
+                Standaard samenvatting
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => summarize.setShowPromptDialog(true)}
+              >
+                Custom prompt
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <SpeakerManagement
+            speakers={speakers}
+            onAddSpeaker={handleAddSpeaker}
+            onRemoveSpeaker={handleRemoveSpeaker}
+            onRenameSpeaker={handleRenameSpeaker}
+          />
+        </aside>
       </div>
 
-      <PromptDialog
-        open={summarize.showPromptDialog}
-        onOpenChange={summarize.setShowPromptDialog}
-        customPrompt={summarize.customPrompt}
-        onChangePrompt={summarize.setCustomPrompt}
-        onSubmit={() => summarize.handleSummarize(true)}
-      />
-
-      <SummaryDialog
-        open={summarize.showSummaryDialog}
-        onOpenChange={summarize.setShowSummaryDialog}
-        isSummarizing={summarize.isSummarizing}
-        summarizationProgress={summarize.summarizationProgress}
-        summarizationStatus={summarize.summarizationStatus}
-        summarizationMethod={summarize.summarizationMethod}
-        summary={summarize.summary}
-      />
-
-      <SettingsDialog
-        open={showSettingsDialog}
-        onOpenChange={setShowSettingsDialog}
-        onAddDemoText={handleAddDemoText}
-      />
-
-      <ControlDock
-        isModelLoaded={isModelLoaded}
-        isModelLoading={isModelLoading}
-        loadingProgress={loadingProgress}
-        isWebGPUSupported={isWebGPUSupported}
-        onDownloadModel={onDownloadModel}
-        isRecording={isRecording}
-        recordingElapsedMs={recordingElapsedMs}
-        mediaStream={mediaStream}
-        onToggleRecord={handleToggleRecord}
-        canRecord
-      />
+      {modals}
+      <ControlDock {...controlDockProps} />
     </div>
   )
 }
