@@ -36,6 +36,7 @@ import { SegmentList } from "@/components/SegmentList"
 import { SpeakerManagement } from "@/components/SpeakerManagement"
 import { ControlDock } from "@/components/ControlDock"
 import { EditorToolbar } from "@/components/EditorToolbar"
+import { EditorFormatting } from "@/components/EditorFormatting"
 import { PromptDialog, SummaryDialog } from "@/components/SummaryDialog"
 import { SettingsDialog } from "@/components/SettingsDialog"
 import { getSpeakerColor } from "@/lib/constants"
@@ -412,6 +413,7 @@ export function DocumentWorkspace({
             </SidebarHeader>
             <ControlDock {...controlDockProps} sidebar />
             <SidebarContent>
+              <EditorFormatting editorRef={editorRef} />
               <EditorToolbar
                 editorRef={editorRef}
                 onSummarize={() => summarize.handleSummarize(false)}
@@ -427,7 +429,7 @@ export function DocumentWorkspace({
             </SidebarContent>
           </Sidebar>
           <SidebarInset className="overflow-y-auto bg-muted/40">
-            <div className="min-h-full px-8">
+            <div className="min-h-full">
               <div className="h-full mx-auto bg-background shadow-md rounded-sm px-14 py-12">
                 <TranscriptEditor
                   ref={editorRef}
