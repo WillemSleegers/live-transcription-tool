@@ -1,13 +1,6 @@
 "use client"
 
-import {
-  Mic,
-  Square,
-  Download,
-  Loader2,
-  AlertTriangle,
-  CheckCircle2,
-} from "lucide-react"
+import { Mic, Square, Download, Loader2, AlertTriangle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { AudioWaveform } from "@/components/AudioWaveform"
 import { formatDuration } from "@/lib/utils"
@@ -28,15 +21,10 @@ interface ControlDockProps {
   canRecord: boolean
   /** Tooltip shown when the record toggle is disabled. */
   recordDisabledHint?: string
+  /** Render as a vertical sidebar footer instead of the floating pill. */
+  sidebar?: boolean
 }
 
-/**
- * The app's persistent control surface: a dock pinned bottom-center on every
- * view, holding the model status and the record toggle. Fixed-width slots keep
- * the dock from changing size; the status slot shows the live waveform while
- * recording (when the model status would otherwise be redundant) and the model
- * status otherwise — only ever one at a time.
- */
 export function ControlDock({
   isModelLoaded,
   isModelLoading,
@@ -49,96 +37,105 @@ export function ControlDock({
   onToggleRecord,
   canRecord,
   recordDisabledHint,
+  sidebar = false,
 }: ControlDockProps) {
-  const recordEnabled = isModelLoaded && isWebGPUSupported && canRecord
-  const recordHint = !isWebGPUSupported
-    ? "WebGPU wordt niet ondersteund in deze browser"
-    : !isModelLoaded
-      ? "Download eerst het AI-model om op te nemen"
-      : !canRecord
-        ? recordDisabledHint
+  const disabled =
+    !isWebGPUSupported ||
+    isModelLoading ||
+    (isModelLoaded && !canRecord && !isRecording)
+
+  const handleClick = () => {
+    if (isRecording || isModelLoaded) {
+      onToggleRecord()
+    } else if (!isModelLoading) {
+      onDownloadModel()
+    }
+  }
+
+  const hint = !isWebGPUSupported
+    ? "Deze applicatie vereist een browser met WebGPU-ondersteuning (zoals Chrome of Edge)."
+    : isModelLoaded && !canRecord
+      ? recordDisabledHint
+      : !isModelLoaded && !isModelLoading
+        ? "Eenmalige download (~1,5 GB). Daarna lokaal opgeslagen en offline beschikbaar."
         : undefined
+
+  let content: React.ReactNode
+
+  if (isRecording) {
+    content = (
+      <div className="flex items-center gap-2 w-full">
+        <div className="flex-1 min-w-0">
+          <AudioWaveform
+            mediaStream={mediaStream}
+            isRecording={isRecording}
+            height={28}
+            barWidth={3}
+            barGap={2}
+            waveColor="rgba(255,255,255,0.7)"
+            progressColor="rgba(255,255,255,0.7)"
+          />
+        </div>
+        <span className="font-mono text-sm tabular-nums shrink-0">
+          {formatDuration(recordingElapsedMs)}
+        </span>
+        <Square className="h-4 w-4 shrink-0" />
+      </div>
+    )
+  } else if (!isWebGPUSupported) {
+    content = (
+      <>
+        <AlertTriangle className="h-4 w-4" />
+        WebGPU vereist
+      </>
+    )
+  } else if (isModelLoading) {
+    content = (
+      <>
+        <Loader2 className="h-4 w-4 animate-spin" />
+        <span className="tabular-nums">
+          Model laden… {loadingProgress > 0 ? `${loadingProgress}%` : ""}
+        </span>
+      </>
+    )
+  } else if (isModelLoaded) {
+    content = (
+      <>
+        <Mic className="h-5 w-5" />
+        Start opname
+      </>
+    )
+  } else {
+    content = (
+      <>
+        <Download className="h-4 w-4" />
+        Download AI-model
+      </>
+    )
+  }
+
+  const button = (
+    <Button
+      onClick={handleClick}
+      size="lg"
+      variant={isRecording || !isWebGPUSupported ? "destructive" : "default"}
+      className={
+        sidebar ? "w-full rounded-full" : "w-[320px] rounded-full shadow-lg"
+      }
+      disabled={disabled}
+      title={hint}
+    >
+      {content}
+    </Button>
+  )
+
+  if (sidebar) {
+    return <div className="p-3">{button}</div>
+  }
 
   return (
     <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 px-4">
-      <div className="flex gap-3 rounded-full border bg-card/95 px-3 py-2 shadow-lg backdrop-blur">
-        {/* Shared slot: live waveform while recording, model status otherwise */}
-        <div className="flex h-9 w-[210px] items-center justify-center">
-          {isRecording ? (
-            <div className="w-full">
-              <AudioWaveform
-                mediaStream={mediaStream}
-                isRecording={isRecording}
-                height={36}
-                barWidth={4}
-                barGap={2}
-              />
-              {isRecording && (
-                <span className="w-10 text-right font-mono text-sm tabular-nums text-muted-foreground">
-                  {formatDuration(recordingElapsedMs)}
-                </span>
-              )}
-            </div>
-          ) : !isWebGPUSupported ? (
-            <span
-              className="flex items-center gap-2 px-2 text-sm text-destructive"
-              title="Deze applicatie vereist een browser met WebGPU-ondersteuning (zoals Chrome of Edge)."
-            >
-              <AlertTriangle className="h-4 w-4 shrink-0" />
-              WebGPU vereist
-            </span>
-          ) : isModelLoaded ? (
-            <span className="flex items-center gap-2 px-2 text-sm text-muted-foreground">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" />
-              Model gereed
-            </span>
-          ) : isModelLoading ? (
-            <span className="flex items-center gap-2 px-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-              <span className="tabular-nums">
-                Model laden… {loadingProgress}%
-              </span>
-            </span>
-          ) : (
-            <Button
-              onClick={onDownloadModel}
-              variant="secondary"
-              size="sm"
-              className="rounded-full"
-              title="Eenmalige download (~1,5 GB). Daarna lokaal opgeslagen en offline beschikbaar."
-            >
-              <Download className="h-4 w-4 mr-2" />
-              Download AI-model
-            </Button>
-          )}
-        </div>
-
-        <div className="h-8 w-px bg-border" />
-
-        {/* Record toggle — fixed-width slot (timer + button) */}
-        <div className="flex w-[200px] items-center justify-center gap-2">
-          <Button
-            onClick={onToggleRecord}
-            size="lg"
-            variant={isRecording ? "destructive" : "default"}
-            className="min-w-[150px] rounded-full"
-            disabled={!isRecording && !recordEnabled}
-            title={!isRecording ? recordHint : undefined}
-          >
-            {isRecording ? (
-              <>
-                <Square className="h-5 w-5 mr-2" />
-                Stop opname
-              </>
-            ) : (
-              <>
-                <Mic className="h-5 w-5 mr-2" />
-                Start opname
-              </>
-            )}
-          </Button>
-        </div>
-      </div>
+      {button}
     </div>
   )
 }
