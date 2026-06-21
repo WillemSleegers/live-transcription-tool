@@ -51,7 +51,7 @@ export const TranscriptEditor = forwardRef<
     editorProps: {
       attributes: {
         class:
-          "prose prose-sm max-w-none focus:outline-none min-h-[400px]",
+          "prose prose-sm max-w-none focus:outline-none min-h-[calc(100vh-16rem)]",
       },
     },
   })
