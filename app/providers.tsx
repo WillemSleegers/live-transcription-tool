@@ -3,8 +3,10 @@
 import { createContext, useContext, useEffect, useSyncExternalStore } from "react"
 import { useWhisperTranscription } from "@/hooks/useWhisperTranscription"
 import { useDocuments } from "@/hooks/useDocuments"
-import { WHISPER_MODEL_SIZE, TRANSCRIPTION_LANGUAGE, WHISPER_MODEL_NAME } from "@/lib/constants"
+import { ASR_ENGINE, TRANSCRIPTION_LANGUAGE, WHISPER_MODEL_NAME, VOXTRAL_MODEL_NAME } from "@/lib/constants"
 import type { TranscriptDocument, DocumentType } from "@/lib/types"
+
+const ACTIVE_MODEL_NAME = ASR_ENGINE === "voxtral" ? VOXTRAL_MODEL_NAME : WHISPER_MODEL_NAME
 
 const subscribeNever = () => () => {}
 
@@ -19,7 +21,7 @@ function useWebGPUSupported(): boolean {
 async function isModelCached(): Promise<boolean> {
   try {
     if (typeof caches === "undefined") return false
-    const modelKey = WHISPER_MODEL_NAME.split("/").pop() ?? WHISPER_MODEL_NAME
+    const modelKey = ACTIVE_MODEL_NAME.split("/").pop() ?? ACTIVE_MODEL_NAME
     const cacheNames = await caches.keys()
     for (const name of cacheNames) {
       const cache = await caches.open(name)
@@ -65,7 +67,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     error: whisperError,
     loadModel,
     transcribe,
-  } = useWhisperTranscription(WHISPER_MODEL_SIZE, TRANSCRIPTION_LANGUAGE)
+  } = useWhisperTranscription(undefined, TRANSCRIPTION_LANGUAGE)
 
   const { documents, createDocument, updateDocument, renameDocument, deleteDocument } = useDocuments()
 

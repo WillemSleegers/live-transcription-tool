@@ -2,21 +2,14 @@
 
 Original research 2026-06-20. **Updated 2026-08-23.** Key constraint: **must run in-browser on-device via Transformers.js + WebGPU, with Dutch support**.
 
-## Current model
+## Current status (2026-08-23)
 
-**`onnx-community/whisper-large-v3-turbo`** (~1.5GB, encoder fp16 + decoder q4)
-- Proven, works well for Dutch
-- Distilled from Whisper Large-v3
+Transformers.js is upgraded to v4. `app/whisper-worker.ts` now exposes a `TranscriptionEngine` interface with two implementations, selected via `ASR_ENGINE` in `lib/constants.ts` — see CLAUDE.md's "Transcription engine (worker)" section:
 
-Nothing released since June 2026 clearly obsoletes it for Dutch, but two candidates are now genuinely reachable (see below).
+- **`whisper`** — `onnx-community/whisper-large-v3-turbo` (~1.5GB). Proven, was the sole model until this change.
+- **`voxtral`** — `onnx-community/Voxtral-Mini-3B-2507-ONNX` (~3B params). **Currently active, being A/B tested against Whisper on real Dutch audio.** No prior head-to-head Dutch benchmark exists between the two — this in-app comparison is how we'll find out.
 
----
-
-## Recommended path (as of 2026-08-23)
-
-1. **Upgrade Transformers.js v3 → v4** first. Independently valuable (rewritten C++ WebGPU runtime) and it is the prerequisite for both candidates below. Caveat: v4 migrated its own build from Webpack to esbuild — re-test our `--webpack` constraint, since the Turbopack incompatibility was a v3-era problem.
-2. **A/B `cohere-transcribe-03-2026-ONNX` against Whisper turbo** on real Dutch audio.
-3. Keep **Voxtral Mini 3B ONNX** as the second candidate.
+Nothing released since June 2026 clearly obsoletes Whisper for Dutch on paper; the point of wiring Voxtral in is to actually test it rather than guess from spec sheets.
 
 ---
 
@@ -32,19 +25,22 @@ Nothing released since June 2026 clearly obsoletes it for Dutch, but two candida
 - Claims 3× faster real-time factor than other dedicated ASR models in the same size range, "best-in-class accuracy"
 - Still no concrete Dutch-language benchmark to verify those claims
 
-### Voxtral Mini 3B (ONNX) — now viable in-browser
-**`onnx-community/Voxtral-Mini-3B-2507-ONNX`**
-- **Corrects the June note that Voxtral had no Transformers.js path** — this variant runs 100% in-browser on WebGPU via Transformers.js + ONNX Runtime Web
-- 8 languages, Dutch included
-- Smaller than the 4B realtime variant; offline (not streaming) transcription
+### Voxtral Mini 3B (ONNX) — now wired in as an engine, being A/B tested
 
-### Voxtral Mini 4B Realtime — still blocked on an ONNX export
-**`mistralai/Voxtral-Mini-4B-Realtime-2602`**
-- ≈3.4B LM + ≈970M audio encoder
-- 13 languages with **published Dutch (nl) benchmarks**
-- Configurable delay 240ms–2.4s; at the recommended 480ms setting it matches leading offline open-source transcription models
-- Requires `transformers >= 5.2.0`; **no official ONNX / Transformers.js export.** Community ports exist in Rust, MLX, and C. Official demo is the `mistralai/Voxtral-Realtime-WebGPU` Space
-- Watch for an `onnx-community` export — that would make it the strongest candidate
+**`onnx-community/Voxtral-Mini-3B-2507-ONNX`** — see "Current status" above.
+
+- Offline/chunk-based (`VoxtralForConditionalGeneration` + `VoxtralProcessor`), same "chunk in → text out" shape as Whisper — fits the existing `TranscriptionEngine` interface directly
+- Transcription mode selected via a chat-template instruction (`"lang:nl [TRANSCRIBE]"`), not a `generate()` option like Whisper's `language`/`task`
+- 8 languages, Dutch included
+
+### Voxtral Mini 4B Realtime — has an ONNX export now, but a different shape entirely
+
+**`mistralai/Voxtral-Mini-4B-Realtime-2602`** / **`onnx-community/Voxtral-Mini-4B-Realtime-2602-ONNX`**
+
+- **Correction:** an official ONNX/Transformers.js export now exists (`VoxtralRealtimeForConditionalGeneration` + `VoxtralRealtimeProcessor`), contradicting the earlier "no export" note in this file
+- 13 languages with **published Dutch (nl) benchmarks**; configurable delay 240ms–2.4s, matching offline models at the recommended 480ms setting
+- **Does not fit our `TranscriptionEngine` interface.** Its reference implementation (`mistralai/Voxtral-Realtime-WebGPU`) feeds a continuously-growing audio buffer into one long-lived `generate()` call via an async generator, streaming tokens out through a custom `BaseStreamer` — the opposite of "send a discrete VAD chunk, get text back". Integrating it would mean a second, parallel recording path (its own AudioWorklet capture, bypassing `useAudioCapture`'s VAD chunking) that still terminates in the same document-append callback `DocumentWorkspace.handleAudioChunk` uses today. Not a `TranscriptionEngine`, an alternate mode alongside it.
+- Worth it for the live-captioning feel (words appear as spoken, not chunk-by-chunk), not for raw speed — see CLAUDE.md for the recording pipeline this would sit beside
 
 ### Whisper Large-v3 (full) — marginal upgrade
 **`onnx-community/whisper-large-v3`**

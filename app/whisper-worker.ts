@@ -7,28 +7,39 @@ import {
     AutoTokenizer,
     AutoProcessor,
     WhisperForConditionalGeneration,
+    VoxtralForConditionalGeneration,
+    VoxtralProcessor,
 } from '@huggingface/transformers';
 
-// Import configuration constants
+import { ASR_ENGINE, WHISPER_MODEL_NAME, VOXTRAL_MODEL_NAME } from '@/lib/constants';
+
 const TRANSCRIPTION_LANGUAGE = 'nl';
 
-/**
- * Singleton class for managing Whisper model instance
- * Uses Transformers.js v3 API with WhisperForConditionalGeneration
- */
 type ProgressCallback = (progress: unknown) => void;
 
-class WhisperPipeline {
-    static model_id = 'onnx-community/whisper-large-v3-turbo';
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    static tokenizer: any = null;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    static processor: any = null;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    static model: any = null;
+/**
+ * Common surface every ASR backend implements, so the message handler below
+ * doesn't need to know which model is actually loaded.
+ */
+interface TranscriptionEngine {
+    load(progress_callback?: ProgressCallback): Promise<void>;
+    transcribe(audio: Float32Array, language: string): Promise<string>;
+    reset(): void;
+}
 
-    static async getInstance(progress_callback?: ProgressCallback) {
-        // Load tokenizer, processor, and model in parallel
+/**
+ * Whisper (Transformers.js v4 API, WhisperForConditionalGeneration).
+ */
+class WhisperEngine implements TranscriptionEngine {
+    model_id = WHISPER_MODEL_NAME;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    tokenizer: any = null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    processor: any = null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    model: any = null;
+
+    async getInstance(progress_callback?: ProgressCallback) {
         if (this.tokenizer === null) {
             this.tokenizer = AutoTokenizer.from_pretrained(this.model_id, {
                 cache_dir: 'transformers-cache',
@@ -52,7 +63,6 @@ class WhisperPipeline {
                     encoder_model: 'fp16',
                     decoder_model_merged: 'q4',
                 },
-                // Enable external data format for large model files
                 device: 'webgpu',
                 cache_dir: 'transformers-cache',
                 local_files_only: false,
@@ -60,12 +70,11 @@ class WhisperPipeline {
             });
         }
 
-        // Wait for all to load
         return Promise.all([this.tokenizer, this.processor, this.model]);
     }
 
-    static async load(progress_callback?: ProgressCallback) {
-        const [tokenizer, processor, model] = await this.getInstance(progress_callback);
+    async load(progress_callback?: ProgressCallback) {
+        const [, processor, model] = await this.getInstance(progress_callback);
 
         console.log('[Worker] Model loaded, performing warmup inference to compile shaders...');
 
@@ -82,16 +91,14 @@ class WhisperPipeline {
         console.log('[Worker] Warmup complete, model ready for transcription');
     }
 
-    static async transcribe(audio: Float32Array, language: string = TRANSCRIPTION_LANGUAGE) {
+    async transcribe(audio: Float32Array, language: string = TRANSCRIPTION_LANGUAGE) {
         const [tokenizer, processor, model] = await this.getInstance();
         const startTime = performance.now();
 
         console.log(`[Worker] Starting transcription of ${audio.length} samples...`);
 
-        // Process audio to model inputs
         const inputs = await processor(audio);
 
-        // Generate transcription
         const outputs = await model.generate({
             ...inputs,
             language: language,
@@ -100,7 +107,6 @@ class WhisperPipeline {
             max_new_tokens: 448, // Reasonable max for turbo model
         });
 
-        // Decode output tokens to text
         const text = tokenizer.batch_decode(outputs, {
             skip_special_tokens: true,
         })[0];
@@ -112,7 +118,110 @@ class WhisperPipeline {
 
         return text;
     }
+
+    reset() {
+        this.model = null;
+        this.tokenizer = null;
+        this.processor = null;
+    }
 }
+
+/**
+ * Voxtral Mini 3B (audio-text-to-text, transcription mode via a
+ * "[TRANSCRIBE]" chat-template instruction rather than a generate() option).
+ * https://huggingface.co/onnx-community/Voxtral-Mini-3B-2507-ONNX
+ */
+class VoxtralEngine implements TranscriptionEngine {
+    model_id = VOXTRAL_MODEL_NAME;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    processor: any = null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    model: any = null;
+
+    async getInstance(progress_callback?: ProgressCallback) {
+        if (this.processor === null) {
+            this.processor = VoxtralProcessor.from_pretrained(this.model_id, {
+                cache_dir: 'transformers-cache',
+                local_files_only: false,
+                ...(progress_callback && { progress_callback }),
+            });
+        }
+
+        if (this.model === null) {
+            this.model = VoxtralForConditionalGeneration.from_pretrained(this.model_id, {
+                dtype: {
+                    embed_tokens: 'fp16',
+                    audio_encoder: 'q4',
+                    decoder_model_merged: 'q4',
+                },
+                device: 'webgpu',
+                cache_dir: 'transformers-cache',
+                local_files_only: false,
+                ...(progress_callback && { progress_callback }),
+            });
+        }
+
+        return Promise.all([this.processor, this.model]);
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    private async runGenerate(processor: any, model: any, audio: Float32Array, language: string, max_new_tokens: number) {
+        const conversation = [
+            {
+                role: 'user',
+                content: [
+                    { type: 'audio' },
+                    { type: 'text', text: `lang:${language} [TRANSCRIBE]` },
+                ],
+            },
+        ];
+        const text = processor.apply_chat_template(conversation, { tokenize: false });
+        const inputs = await processor(text, audio);
+
+        const generated_ids = await model.generate({
+            ...inputs,
+            max_new_tokens,
+        });
+
+        const new_tokens = generated_ids.slice(null, [inputs.input_ids.dims.at(-1), null]);
+        const [decoded] = processor.batch_decode(new_tokens, { skip_special_tokens: true });
+        return decoded;
+    }
+
+    async load(progress_callback?: ProgressCallback) {
+        const [processor, model] = await this.getInstance(progress_callback);
+
+        console.log('[Worker] Model loaded, performing warmup inference to compile shaders...');
+
+        const dummy_input = new Float32Array(16000); // 1 second of silence at 16kHz
+        await this.runGenerate(processor, model, dummy_input, TRANSCRIPTION_LANGUAGE, 1);
+
+        console.log('[Worker] Warmup complete, model ready for transcription');
+    }
+
+    async transcribe(audio: Float32Array, language: string = TRANSCRIPTION_LANGUAGE) {
+        const [processor, model] = await this.getInstance();
+        const startTime = performance.now();
+
+        console.log(`[Worker] Starting transcription of ${audio.length} samples...`);
+
+        const text = await this.runGenerate(processor, model, audio, language, 256);
+
+        const durationMs = performance.now() - startTime;
+        const audioDurationSec = audio.length / 16000;
+        const rtf = (durationMs / 1000) / audioDurationSec;
+        console.log(`[Worker] Transcription completed in ${durationMs.toFixed(0)}ms (${audioDurationSec.toFixed(1)}s audio, RTF: ${rtf.toFixed(2)}x)`);
+
+        return text;
+    }
+
+    reset() {
+        this.model = null;
+        this.processor = null;
+    }
+}
+
+const engine: TranscriptionEngine = ASR_ENGINE === 'voxtral' ? new VoxtralEngine() : new WhisperEngine();
 
 // Listen for messages from the main thread
 self.addEventListener('message', async (event) => {
@@ -120,7 +229,7 @@ self.addEventListener('message', async (event) => {
 
     if (type === 'load') {
         try {
-            await WhisperPipeline.load((progress) => {
+            await engine.load((progress) => {
                 // Send progress updates back to the main thread
                 self.postMessage({ type: 'progress', data: progress });
             });
@@ -135,13 +244,13 @@ self.addEventListener('message', async (event) => {
         }
     } else if (type === 'transcribe') {
         // Retry transient failures before falling back to a full model reset.
-        // Resetting reloads a ~1.5GB model, so we only do it as a last resort.
+        // Resetting reloads the model (~1.5-3GB depending on engine), so we only do it as a last resort.
         const MAX_ATTEMPTS = 2;
         let lastError: unknown = null;
 
         for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
-                const text = await WhisperPipeline.transcribe(
+                const text = await engine.transcribe(
                     data.audio,
                     data.language || TRANSCRIPTION_LANGUAGE
                 );
@@ -187,9 +296,7 @@ self.addEventListener('message', async (event) => {
 
         // All attempts failed — reset model to recover from GPU memory issues
         console.log('[Worker] All transcription attempts failed, resetting model...');
-        WhisperPipeline.model = null;
-        WhisperPipeline.tokenizer = null;
-        WhisperPipeline.processor = null;
+        engine.reset();
 
         const message = lastError instanceof Error ? lastError.message :
                        typeof lastError === 'string' ? lastError :

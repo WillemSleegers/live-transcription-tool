@@ -117,12 +117,13 @@ interface Speaker {
 - The app is **usable while the model downloads** — only recording is gated on it. Status + download live in the `ControlDock`.
 - Warmup inference runs once after load to compile shaders.
 
-### Whisper transcription (worker)
+### Transcription engine (worker)
 
-- [app/whisper-worker.ts](app/whisper-worker.ts): singleton pipeline (`AutoTokenizer`/`AutoProcessor`/`WhisperForConditionalGeneration`), language `nl`.
+- [app/whisper-worker.ts](app/whisper-worker.ts) defines a small `TranscriptionEngine` interface (`load` / `transcribe` / `reset`) with two implementations — `WhisperEngine` (`AutoTokenizer`/`AutoProcessor`/`WhisperForConditionalGeneration`) and `VoxtralEngine` (`VoxtralProcessor`/`VoxtralForConditionalGeneration`, transcription selected via a `[TRANSCRIBE]` chat-template instruction rather than a `generate()` option). The active engine is chosen once at module load from `ASR_ENGINE` in [lib/constants.ts](lib/constants.ts) — switching models is a one-line constant change, nothing outside the worker needs to know which engine is active. Language `nl` for both.
 - Error policy: **retry a chunk once**, only resetting the whole model after repeated failure (a reset forces a full reload).
 - Hallucination filtering in both the worker and `DocumentWorkspace.handleAudioChunk`.
-- The pipeline's `tokenizer`/`processor`/`model` statics are typed `any` (with eslint-disable) — Transformers.js v3 union return types are awkward to type; runtime is correct.
+- Engine internals (`tokenizer`/`processor`/`model`) are typed `any` (with eslint-disable) — Transformers.js union return types are awkward to type; runtime is correct.
+- This engine seam only covers one-shot "chunk in → text out" models. A genuinely streaming model (continuous audio, incremental token output) doesn't fit `transcribe(chunk): Promise<string>` and would need its own audio-capture path alongside `useAudioCapture`, not a third `TranscriptionEngine` — see MODELS.md.
 
 ### AudioWorklet VAD
 

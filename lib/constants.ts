@@ -65,37 +65,38 @@ export const MAX_CHUNK_DURATION_MS = 10000;
 export const SPEECH_DETECTION_DEBOUNCE_MS = 500;
 
 /**
- * Whisper Model Configuration
+ * ASR Engine Configuration
  */
 
 /**
- * Model Selection
+ * Active Transcription Engine
  *
- * Using Whisper Large V3 Turbo (Transformers.js v3)
- * - Model: onnx-community/whisper-large-v3-turbo
- * - Performance: ~12x faster than large-v3, similar quality
- * - Size: ~1.5GB (encoder: fp16, decoder: q4)
- * - Languages: Multilingual including Dutch
- * - WebGPU: Required for optimal performance
+ * Selects which model app/whisper-worker.ts loads and runs. Both engines
+ * implement the same TranscriptionEngine interface in the worker, so
+ * switching is just this one constant — no changes needed elsewhere.
  *
- * Configuration (set in worker.js):
- * - dtype: { encoder_model: 'fp16', decoder_model_merged: 'q4' }
- * - device: 'webgpu'
+ * - "whisper": onnx-community/whisper-large-v3-turbo (proven, ~1.5GB)
+ * - "voxtral": onnx-community/Voxtral-Mini-3B-2507-ONNX (evaluating, ~3B params)
  *
- * Previous models (v2 API, no longer used):
- * - "tiny" (~40MB): Fastest, lowest quality
- * - "base" (~74MB): Good balance of speed and quality
- * - "small" (~240MB): Higher quality, slower processing
+ * See MODELS.md for the research behind these candidates.
  */
-export const WHISPER_MODEL_SIZE = "large-v3-turbo";
+export const ASR_ENGINE: "whisper" | "voxtral" = "voxtral";
 
 /**
  * Whisper Model Name
  *
- * Full model identifier for Transformers.js v3
- * Model is configured in worker.js with proper dtypes
+ * Full model identifier for Transformers.js v4
+ * Model is configured in whisper-worker.ts with proper dtypes
  */
 export const WHISPER_MODEL_NAME = "onnx-community/whisper-large-v3-turbo";
+
+/**
+ * Voxtral Model Name
+ *
+ * Full model identifier for Transformers.js v4 (VoxtralForConditionalGeneration)
+ * Model is configured in whisper-worker.ts with proper dtypes
+ */
+export const VOXTRAL_MODEL_NAME = "onnx-community/Voxtral-Mini-3B-2507-ONNX";
 
 /**
  * Transcription Language
