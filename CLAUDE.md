@@ -136,3 +136,13 @@ Segment documents support: per-segment **speaker dropdown**, **split** (Ctrl/Cmd
 ### Summarization
 
 [lib/summarization.ts](lib/summarization.ts): tries Chrome Summarizer API, falls back to WebLLM (`Llama-3.2-1B`). Note: the Chrome path uses an **older `window.ai.summarizer` API shape** and may not work on current Chrome — the WebLLM fallback is the reliable path. Modernizing this is an open task.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

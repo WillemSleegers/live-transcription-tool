@@ -1,5 +1,4 @@
 import type { NextConfig } from "next";
-import path from "path";
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
@@ -9,12 +8,6 @@ const nextConfig: NextConfig = {
       ...config.resolve.alias,
       sharp$: false,
       "onnxruntime-node$": false,
-      // Fix for Transformers.js v3 webpack resolution issue
-      // https://github.com/xenova/transformers.js/issues/911
-      "@huggingface/transformers": path.resolve(
-        process.cwd(),
-        "node_modules/@huggingface/transformers"
-      ),
     };
 
     // Transformers.js v3 configuration for Web Workers

@@ -9,7 +9,7 @@
     "lint": "eslint"
   },
   "dependencies": {
-    "@huggingface/transformers": "^3.8",
+    "@huggingface/transformers": "^4.0",
     "@mlc-ai/web-llm": "^0.2",
     "@radix-ui/react-alert-dialog": "^1.1",
     "@radix-ui/react-dialog": "^1.1",
