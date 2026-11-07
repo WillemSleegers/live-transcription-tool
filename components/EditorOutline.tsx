@@ -1,12 +1,10 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import type { Editor } from "@tiptap/react"
+import { useEditorState, type Editor } from "@tiptap/react"
 import {
   SidebarMenuSubItem,
   SidebarMenuSubButton,
 } from "@/components/ui/sidebar"
-import type { TranscriptEditorHandle } from "@/components/TranscriptEditor"
 
 interface Heading {
   level: number
@@ -29,23 +27,16 @@ function extractHeadings(editor: Editor): Heading[] {
 }
 
 interface EditorOutlineProps {
-  editorRef: React.RefObject<TranscriptEditorHandle | null>
+  editor: Editor | null
 }
 
-export function EditorOutline({ editorRef }: EditorOutlineProps) {
-  const [headings, setHeadings] = useState<Heading[]>([])
-
-  useEffect(() => {
-    const editor = editorRef.current?.getEditor()
-    if (!editor) return
-
-    const update = () => setHeadings(extractHeadings(editor))
-    update()
-    editor.on("transaction", update)
-    return () => {
-      editor.off("transaction", update)
-    }
-  }, [editorRef.current?.getEditor()])
+export function EditorOutline({ editor }: EditorOutlineProps) {
+  // Re-renders on editor transactions, but only when the headings actually change.
+  const headings =
+    useEditorState({
+      editor,
+      selector: ({ editor }) => (editor ? extractHeadings(editor) : []),
+    }) ?? []
 
   if (headings.length === 0) {
     return (
@@ -68,10 +59,8 @@ export function EditorOutline({ editorRef }: EditorOutlineProps) {
             <button
               style={{ paddingLeft: `${(heading.level - 1) * 8}px` }}
               onClick={() => {
-                const editor = editorRef.current?.getEditor()
-                if (!editor) return
                 editor
-                  .chain()
+                  ?.chain()
                   .focus()
                   .setTextSelection(heading.pos + 1)
                   .scrollIntoView()

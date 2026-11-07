@@ -24,10 +24,10 @@ import {
   SidebarMenuSubItem,
 } from "@/components/ui/sidebar"
 import { EditorOutline } from "@/components/EditorOutline"
-import type { TranscriptEditorHandle } from "@/components/TranscriptEditor"
+import type { Editor } from "@tiptap/react"
 
 interface EditorToolbarProps {
-  editorRef: React.RefObject<TranscriptEditorHandle | null>
+  editor: Editor | null
   onSummarize: () => void
   onSummarizeWithPrompt: () => void
   isSummarizing: boolean
@@ -38,7 +38,7 @@ interface EditorToolbarProps {
 }
 
 export function EditorToolbar({
-  editorRef,
+  editor,
   onSummarize,
   onSummarizeWithPrompt,
   isSummarizing,
@@ -76,7 +76,7 @@ export function EditorToolbar({
               <SidebarMenu>
                 <SidebarMenuItem>
                   <SidebarMenuSub>
-                    <EditorOutline editorRef={editorRef} />
+                    <EditorOutline editor={editor} />
                   </SidebarMenuSub>
                 </SidebarMenuItem>
               </SidebarMenu>

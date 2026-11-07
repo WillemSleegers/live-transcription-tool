@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
+import { useEditorState, type Editor } from "@tiptap/react"
 import { Bold, Italic, List, ListOrdered, LayoutList, ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -17,48 +18,41 @@ import {
   SidebarMenuSub,
 } from "@/components/ui/sidebar"
 import { EditorOutline } from "@/components/EditorOutline"
-import type { TranscriptEditorHandle } from "@/components/TranscriptEditor"
 
 interface EditorFormattingProps {
-  editorRef: React.RefObject<TranscriptEditorHandle | null>
+  editor: Editor | null
 }
 
-export function EditorFormatting({ editorRef }: EditorFormattingProps) {
+const INACTIVE = {
+  bold: false,
+  italic: false,
+  bulletList: false,
+  orderedList: false,
+  heading1: false,
+  heading2: false,
+  heading3: false,
+}
+
+export function EditorFormatting({ editor }: EditorFormattingProps) {
   const [open, setOpen] = useState(true)
   const [showOutline, setShowOutline] = useState(false)
-  const [active, setActive] = useState({
-    bold: false,
-    italic: false,
-    bulletList: false,
-    orderedList: false,
-    heading1: false,
-    heading2: false,
-    heading3: false,
-  })
-
-  useEffect(() => {
-    const editor = editorRef.current?.getEditor()
-    if (!editor) return
-
-    const update = () => {
-      setActive({
-        bold: editor.isActive("bold"),
-        italic: editor.isActive("italic"),
-        bulletList: editor.isActive("bulletList"),
-        orderedList: editor.isActive("orderedList"),
-        heading1: editor.isActive("heading", { level: 1 }),
-        heading2: editor.isActive("heading", { level: 2 }),
-        heading3: editor.isActive("heading", { level: 3 }),
-      })
-    }
-
-    editor.on("transaction", update)
-    return () => {
-      editor.off("transaction", update)
-    }
-  }, [editorRef.current?.getEditor()])
-
-  const editor = () => editorRef.current?.getEditor()
+  // Re-renders on editor transactions, but only when an active state actually changes.
+  const active =
+    useEditorState({
+      editor,
+      selector: ({ editor }) =>
+        editor
+          ? {
+              bold: editor.isActive("bold"),
+              italic: editor.isActive("italic"),
+              bulletList: editor.isActive("bulletList"),
+              orderedList: editor.isActive("orderedList"),
+              heading1: editor.isActive("heading", { level: 1 }),
+              heading2: editor.isActive("heading", { level: 2 }),
+              heading3: editor.isActive("heading", { level: 3 }),
+            }
+          : INACTIVE,
+    }) ?? INACTIVE
 
   const btn = (isActive: boolean) =>
     `h-7 w-full ${isActive ? "bg-sidebar-accent" : ""}`
@@ -88,7 +82,7 @@ export function EditorFormatting({ editorRef }: EditorFormattingProps) {
                   variant="ghost"
                   size="sm"
                   className={`${btn(active[`heading${level}` as "heading1" | "heading2" | "heading3"])} font-bold text-xs`}
-                  onClick={() => editor()?.chain().focus().toggleHeading({ level }).run()}
+                  onClick={() => editor?.chain().focus().toggleHeading({ level }).run()}
                   title={`Kop ${level}`}
                 >
                   H{level}
@@ -98,7 +92,7 @@ export function EditorFormatting({ editorRef }: EditorFormattingProps) {
                 variant="ghost"
                 size="sm"
                 className={btn(active.bold)}
-                onClick={() => editor()?.chain().focus().toggleBold().run()}
+                onClick={() => editor?.chain().focus().toggleBold().run()}
                 title="Vet"
               >
                 <Bold className="h-3.5 w-3.5" />
@@ -107,7 +101,7 @@ export function EditorFormatting({ editorRef }: EditorFormattingProps) {
                 variant="ghost"
                 size="sm"
                 className={btn(active.italic)}
-                onClick={() => editor()?.chain().focus().toggleItalic().run()}
+                onClick={() => editor?.chain().focus().toggleItalic().run()}
                 title="Cursief"
               >
                 <Italic className="h-3.5 w-3.5" />
@@ -116,7 +110,7 @@ export function EditorFormatting({ editorRef }: EditorFormattingProps) {
                 variant="ghost"
                 size="sm"
                 className={btn(active.bulletList)}
-                onClick={() => editor()?.chain().focus().toggleBulletList().run()}
+                onClick={() => editor?.chain().focus().toggleBulletList().run()}
                 title="Opsommingstekens"
               >
                 <List className="h-3.5 w-3.5" />
@@ -125,7 +119,7 @@ export function EditorFormatting({ editorRef }: EditorFormattingProps) {
                 variant="ghost"
                 size="sm"
                 className={btn(active.orderedList)}
-                onClick={() => editor()?.chain().focus().toggleOrderedList().run()}
+                onClick={() => editor?.chain().focus().toggleOrderedList().run()}
                 title="Genummerde lijst"
               >
                 <ListOrdered className="h-3.5 w-3.5" />
@@ -145,7 +139,7 @@ export function EditorFormatting({ editorRef }: EditorFormattingProps) {
               <SidebarMenu>
                 <SidebarMenuItem>
                   <SidebarMenuSub>
-                    <EditorOutline editorRef={editorRef} />
+                    <EditorOutline editor={editor} />
                   </SidebarMenuSub>
                 </SidebarMenuItem>
               </SidebarMenu>

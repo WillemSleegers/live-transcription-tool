@@ -12,6 +12,8 @@ interface TranscriptEditorProps {
   initialContent?: JSONContent | string
   placeholder?: string
   onUpdate?: (content: JSONContent) => void
+  /** Called with the editor instance once it exists, and with null when it is destroyed. */
+  onEditorChange?: (editor: Editor | null) => void
 }
 
 export interface TranscriptEditorHandle {
@@ -24,7 +26,7 @@ export interface TranscriptEditorHandle {
 export const TranscriptEditor = forwardRef<
   TranscriptEditorHandle,
   TranscriptEditorProps
->(({ initialContent = "", placeholder = "Transcripties verschijnen hier...", onUpdate }, ref) => {
+>(({ initialContent = "", placeholder = "Transcripties verschijnen hier...", onUpdate, onEditorChange }, ref) => {
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -45,6 +47,8 @@ export const TranscriptEditor = forwardRef<
     ],
     content: initialContent,
     immediatelyRender: false, // Fix SSR hydration mismatch
+    onCreate: ({ editor }) => onEditorChange?.(editor),
+    onDestroy: () => onEditorChange?.(null),
     onUpdate: ({ editor }) => {
       onUpdate?.(editor.getJSON())
     },

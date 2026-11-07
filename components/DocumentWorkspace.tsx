@@ -52,7 +52,7 @@ import type {
   TranscriptSegment,
   Speaker,
 } from "@/lib/types"
-import type { JSONContent } from "@tiptap/react"
+import type { Editor, JSONContent } from "@tiptap/react"
 
 type Updater<T> = T | ((prev: T) => T)
 
@@ -121,6 +121,8 @@ export function DocumentWorkspace({
   const [recordingElapsedMs, setRecordingElapsedMs] = useState(0)
   const [showSettingsDialog, setShowSettingsDialog] = useState(false)
   const editorRef = useRef<TranscriptEditorHandle>(null)
+  // The live TipTap instance, as state so the sidebar re-renders when it is created.
+  const [editor, setEditor] = useState<Editor | null>(null)
   const recordingStartTimeRef = useRef<number>(0)
 
   const summarize = useSummarize({ isEditor, editorRef, segments, speakers })
@@ -413,9 +415,9 @@ export function DocumentWorkspace({
             </SidebarHeader>
             <ControlDock {...controlDockProps} sidebar />
             <SidebarContent>
-              <EditorFormatting editorRef={editorRef} />
+              <EditorFormatting editor={editor} />
               <EditorToolbar
-                editorRef={editorRef}
+                editor={editor}
                 onSummarize={() => summarize.handleSummarize(false)}
                 onSummarizeWithPrompt={() =>
                   summarize.setShowPromptDialog(true)
@@ -435,6 +437,7 @@ export function DocumentWorkspace({
                   ref={editorRef}
                   initialContent={editorContent ?? ""}
                   onUpdate={setEditorContent}
+                  onEditorChange={setEditor}
                 />
               </div>
             </div>
