@@ -2,10 +2,11 @@
 
 **Created:** 2026-06-19
 **Status of code reviewed:** main @ 2ae3a20
+**Last updated:** 2026-11-07 (main @ da0b1aa + lint fixes) — see §5 for current status.
 
-This plan supersedes the optimistic phase tracking in `TODO.md` / `PROJECT.md`,
-which describe a much earlier state of the app (a 74MB `whisper-base` model,
-`ScriptProcessorNode`, Phase 1 only). The actual app is far ahead of those docs.
+This is the roadmap. `PROJECT.md` is the product brief, `TODO.md` holds small
+open tasks, `PERFORMANCE_IMPROVEMENTS.md` documents hot-path optimizations
+(all three were trimmed to current state on 2026-11-07).
 
 ---
 
@@ -111,9 +112,9 @@ at creation, which dissolves the forking problem at the root.
       ask to carry content between views.
 
 ### Phase C — Polish UX (partially done 2026-06-19)
-- [ ] **C1.** Implement the advertised keyboard shortcuts in segments mode — or
-      remove them from the docs. Pick one; don't leave the gap. *(Not started —
-      deferred.)*
+- [x] **C1.** Resolved by removing the claim: CLAUDE.md now states there are no
+      `1-9` / `Tab` shortcuts (speaker assignment is dropdown-only). Only
+      Ctrl/Cmd+Enter (split) exists.
 - [x] **C2.** Mount-time auto-download replaced with a one-click "Download model
       (~1,5 GB)" consent gate. A `ltt-model-ready` flag remembers prior
       downloads so returning users auto-load from cache and skip the gate.
@@ -129,7 +130,8 @@ at creation, which dissolves the forking problem at the root.
 - [ ] **D2.** Tests for pure logic: export, speaker color, hallucination filters,
       VAD constant math, document migration.
 - [x] **D3.** Docs synced (2026-06-20): `CLAUDE.md` rewritten to the document-based
-      architecture; `TODO.md` / `PROJECT.md` / `PERFORMANCE_IMPROVEMENTS.md` marked
+      architecture (refreshed again 2026-11-07, when `TODO.md` / `PROJECT.md` /
+      `PERFORMANCE_IMPROVEMENTS.md` were trimmed to current state); originally marked
       outdated with pointers to the current docs.
 
 ### Phase E — Document-based system ✅ DONE (2026-06-19)
@@ -157,7 +159,46 @@ fixed** (text vs. segments), which dissolves the editor/segments forking problem
 
 ---
 
-## 4. Suggested first sprint
+### Phase F — Model upgrades (in progress, 2026-08-23)
 
-A1 → A2 → A4 → A3, then B1/B2. That eliminates the data-loss bug, unbreaks the
-build, and fixes the most visible polish issues before touching the mode boundary.
+- [x] **F1.** Transformers.js v3 → v4; package manager npm → pnpm.
+- [x] **F2.** Pluggable `TranscriptionEngine` in the worker (`whisper` / `voxtral`),
+      selected by `ASR_ENGINE` in `lib/constants.ts`.
+- [ ] **F3.** A/B test Voxtral Mini 3B (currently active) against Whisper on real
+      Dutch audio; pick the default. Next candidate: Cohere Transcribe. See
+      [MODELS.md](MODELS.md).
+- [ ] **F4.** Re-test Turbopack on Transformers.js v4 (drop `--webpack` if it works).
+
+---
+
+## 4. Lint regression fixed (2026-11-07)
+
+`pnpm lint` had regressed to 11 errors (stricter React Compiler `react-hooks`
+rules). Now 0 errors; `tsc` and `pnpm build` pass.
+
+- `EditorFormatting` / `EditorOutline` read `editorRef.current` in effect deps
+  (also a latent bug: they only noticed the editor by accident of a parent
+  re-render). The TipTap `editor` is now lifted into `DocumentWorkspace` state
+  (`TranscriptEditor` `onEditorChange`) and read via `useEditorState`.
+- `useLocalStorage` rewritten on `useSyncExternalStore` (no setState-in-effect).
+- shadcn `useIsMobile` → `useSyncExternalStore`; `SidebarMenuSkeleton` random
+  width → `useState` lazy init.
+
+---
+
+## 5. Current status & next up (2026-11-07)
+
+Phases A, B (superseded), C, E done; F in progress. Open, roughly in priority order:
+
+1. **F3** — finish the Voxtral vs Whisper comparison.
+2. **C3 remainder** — modernize the Chrome Summarizer path (`window.ai.summarizer`
+   → global `Summarizer`); only the WebLLM fallback works today.
+3. **D2** — tests for pure logic (export, speaker colours, hallucination filters,
+   document migration). There are still zero tests.
+4. **Legacy re-import** — `useDocuments`' migration effect can see the
+   server-snapshot `migrated = false` on first render, so if a user deletes all
+   documents while legacy `ltt-segments` / `ltt-editor` keys still exist, those
+   are re-imported on the next load. Fix: read the guard from localStorage
+   directly, or remove the legacy keys after migrating.
+5. Phase E follow-ups (per-document storage keys, in-workspace rename, mobile
+   formatting toolbar) and the remaining 6 lint warnings.

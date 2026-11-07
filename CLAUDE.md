@@ -6,7 +6,7 @@ A **privacy-focused live audio transcription web app** built with Next.js, React
 
 ### Core functionality
 
-- **On-device transcription** using Whisper (large-v3-turbo) via Transformers.js + WebGPU
+- **On-device transcription** via Transformers.js v4 + WebGPU, with a swappable engine: Whisper large-v3-turbo or Voxtral Mini 3B (currently Voxtral, being A/B tested — see [MODELS.md](MODELS.md))
 - **Document-based**: the app is a library of saved transcripts; each document is either a rich-text **editor** document or a speaker-segmented **segments** document. A document's type is chosen at creation and never changes.
 - **Near-real-time** transcription via AudioWorklet VAD chunking
 - **Browser-based AI summarization** (Chrome Summarizer API + WebLLM fallback)
@@ -25,21 +25,24 @@ The app revolves around `TranscriptDocument` (see [lib/types.ts](lib/types.ts)).
 
 ### App shell and routing
 
-[app/page.tsx](app/page.tsx) is a thin shell that:
+[app/providers.tsx](app/providers.tsx) (`Providers`, mounted in [app/layout.tsx](app/layout.tsx)) holds the app-level state, exposed via `useApp()`:
 
-- Loads the Whisper model **once** at app level (so switching documents never reloads the ~1.5GB model).
+- Loads the ASR model **once** at app level (so navigating between documents never reloads the model).
 - Auto-loads the model **only if it is already in the browser's Cache Storage** (`isModelCached()`); first-time users start the download themselves. No surprise download.
 - Detects WebGPU via `useSyncExternalStore` (SSR-safe, no effect/setState).
-- Routes between two views based on `useDocuments().currentDocument`:
-  - `null` → [components/DocumentLibrary.tsx](components/DocumentLibrary.tsx) (home: create / open / rename / delete)
-  - set → [components/DocumentWorkspace.tsx](components/DocumentWorkspace.tsx) (editing UI for one fixed-type document)
+- Owns the document collection (`useDocuments`).
+
+Routes (App Router, all client components):
+
+- `/` — [app/page.tsx](app/page.tsx) → [components/DocumentLibrary.tsx](components/DocumentLibrary.tsx) (home: create / open / rename / delete)
+- `/doc/[id]` — [app/doc/[id]/page.tsx](app/doc/[id]/page.tsx) → [components/DocumentWorkspace.tsx](components/DocumentWorkspace.tsx) (editing UI for one fixed-type document). Renders nothing until the document is found.
 
 ### Data flow for transcription
 
 1. `ControlDock` record toggle → `DocumentWorkspace` `startRecording()` (`useAudioCapture`).
 2. `useAudioCapture` runs VAD in the AudioWorklet ([public/audio-processor.js](public/audio-processor.js)); emits 2–10s audio chunks.
 3. Chunks are queued serially and sent to the Web Worker via `transcribe()`.
-4. [app/whisper-worker.ts](app/whisper-worker.ts) runs Whisper on WebGPU, filters hallucinations, returns text (with a 1-retry-then-reset error policy).
+4. [app/whisper-worker.ts](app/whisper-worker.ts) runs the active engine on WebGPU, filters hallucinations, returns text (with a 1-retry-then-reset error policy).
 5. `DocumentWorkspace.handleAudioChunk` routes the text by document type: `editor` → `editorRef.appendText()`; `segments` → append a new `TranscriptSegment`.
 6. Changes flow back up via `onUpdateDocument(patch)` → `useDocuments.updateDocument` → debounced localStorage write.
 
@@ -51,7 +54,7 @@ The app revolves around `TranscriptDocument` (see [lib/types.ts](lib/types.ts)).
 
 ### ⚠️ Webpack, not Turbopack (CRITICAL)
 
-Dev and build use `--webpack`. Transformers.js (v3) has Turbopack compatibility issues in Web Workers (`process.env` undefined). [app/whisper-worker.ts](app/whisper-worker.ts) also includes a `process.env` polyfill. Re-test Turbopack only when Transformers.js supports it (see Transformers.js issue #1026); until then keep `--webpack`.
+Dev and build use `--webpack`. Transformers.js v3 had Turbopack compatibility issues in Web Workers (`process.env` undefined); this has **not been re-tested since the v4 upgrade**. [app/whisper-worker.ts](app/whisper-worker.ts) also includes a `process.env` polyfill. Keep `--webpack` until Turbopack is verified to work (see Transformers.js issue #1026).
 
 [next.config.ts](next.config.ts) also aliases `sharp$`/`onnxruntime-node$` to false and strips `node:` prefixes for browser builds.
 
@@ -68,7 +71,10 @@ Dev and build use `--webpack`. Transformers.js (v3) has Turbopack compatibility 
 ### ESLint
 
 - Flat config ([eslint.config.mjs](eslint.config.mjs)), Next core-web-vitals + TypeScript.
-- The `react-hooks` rule set flags **synchronous `setState` inside an effect** as an error. Prefer `useSyncExternalStore` / lazy init for capability detection (see `useWebGPUSupported` in page.tsx).
+- `pnpm lint` is expected to report **0 errors** (a few warnings remain).
+- The React Compiler `react-hooks` rules are errors, notably:
+  - **synchronous `setState` inside an effect** — prefer `useSyncExternalStore` / lazy init (see `useWebGPUSupported` in [app/providers.tsx](app/providers.tsx), `useLocalStorage`, `useIsMobile`).
+  - **reading `ref.current` during render** (including in effect dependency arrays). For the TipTap editor, components receive the `editor` instance as a prop (lifted into `DocumentWorkspace` state via `TranscriptEditor`'s `onEditorChange`) and subscribe with TipTap's `useEditorState` — see `EditorFormatting` / `EditorOutline`. `editorRef` (the imperative handle) is only for event handlers like `appendText`.
 
 ## Data models
 
@@ -105,15 +111,16 @@ interface Speaker {
 ### localStorage keys
 
 - `ltt-documents` — the full document collection (content included; rewritten debounced on edits)
-- `ltt-current-doc` — id of the open document (or null)
 - `ltt-migrated-v1` — one-time migration guard
+- The open document lives in the URL (`/doc/[id]`), not in localStorage.
+- Access goes through [hooks/useLocalStorage.ts](hooks/useLocalStorage.ts): a module-level cache per key + `useSyncExternalStore`. Server render and hydration see `initialValue`; the stored value takes over right after. Writes are debounced (500ms).
 - Legacy keys `ltt-segments` / `ltt-editor` / `ltt-speakers` are migrated into documents on first run by `useDocuments`, then left in place.
 
 ## Key features & patterns
 
 ### Model loading (non-blocking)
 
-- Model: `onnx-community/whisper-large-v3-turbo` (~1.5GB; encoder fp16, decoder q4; WebGPU). Cached in browser IndexedDB/Cache Storage by Transformers.js.
+- Model: set by `ASR_ENGINE` in [lib/constants.ts](lib/constants.ts) — `onnx-community/whisper-large-v3-turbo` (~1.5GB; encoder fp16, decoder q4) or `onnx-community/Voxtral-Mini-3B-2507-ONNX` (currently active). WebGPU. Cached in browser Cache Storage by Transformers.js.
 - The app is **usable while the model downloads** — only recording is gated on it. Status + download live in the `ControlDock`.
 - Warmup inference runs once after load to compile shaders.
 
